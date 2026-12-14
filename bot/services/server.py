@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import html
 import logging
+import os
 import shutil
 import time
 import zipfile
@@ -328,6 +329,7 @@ class CollectorServer:
             ]
         )
         self._runner: web.AppRunner | None = None
+        self.bound_ports: tuple[int, ...] = ()
 
     @web.middleware
     async def _access_log(self, request: web.Request, handler):
@@ -356,17 +358,44 @@ class CollectorServer:
         )
         return response
 
+    @staticmethod
+    def ports(settings: Settings) -> list[int]:
+        """Every port worth listening on, the configured one first.
+
+        A hosting panel maps one port and puts a proxy in front of it. A
+        container listening somewhere else answers the domain with 502 Bad
+        Gateway, and the panel looks broken while the bot itself is healthy —
+        exactly the shape of a mute deployment. Binding the platform's PORT and
+        the two defaults hosts use costs nothing when they coincide.
+        """
+        primary = settings.server_port
+        out = [primary]
+        for extra in (int(os.environ.get("PORT") or 0), 3000, 8080):
+            if 0 < extra < 65536 and extra not in out:
+                out.append(extra)
+        return out
+
     async def start(self) -> None:
         self._runner = web.AppRunner(self._app)
         await self._runner.setup()
-        site = web.TCPSite(
-            self._runner, self._settings.server_host, self._settings.server_port
-        )
-        await site.start()
+
+        bound: list[int] = []
+        for port in self.ports(self._settings):
+            try:
+                site = web.TCPSite(self._runner, self._settings.server_host, port)
+                await site.start()
+                bound.append(port)
+            except OSError as exc:
+                log.warning("port %s is not usable: %s", port, exc)
+
+        self.bound_ports = tuple(bound)
+        if not bound:
+            raise OSError(
+                f"no port could be bound: {self.ports(self._settings)}"
+            )
         log.info(
-            "collector listening on %s:%s, c2=%s, limit=%d MB",
-            self._settings.server_host,
-            self._settings.server_port,
+            "collector listening on %s, c2=%s, limit=%d MB",
+            ", ".join(f"{self._settings.server_host}:{p}" for p in bound),
             self._settings.c2_public_url or "(unset)",
             self._settings.upload_limit_mb,
         )

@@ -68,13 +68,18 @@ async def _warn_endpoint(bot: Bot, settings) -> None:
         return
 
     log.error("c2 %s is unusable: %s", endpoint, verdict["issue"])
+    # The ports go in the message: a proxy pointed at a port the panel does not
+    # listen on answers 502/404 for a healthy bot, and that is the single most
+    # common reason a deployment looks dead.
+    ports = CollectorServer.ports(settings)
     text = (
         "🌐 <b>C2 не отвечает</b>\n"
         "<i>новые сборки ничего не пришлют</i>\n"
         "\n"
         "<blockquote>"
         f"🔗 <code>{html.escape(endpoint)}</code>\n"
-        f"⚠️ {html.escape(verdict['issue'])}"
+        f"⚠️ {html.escape(verdict['issue'])}\n"
+        f"🚪 порты панели: {', '.join(str(p) for p in ports)}"
         "</blockquote>\n"
         "\n"
         "🔍 подробнее — /c2\n"
