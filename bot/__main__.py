@@ -55,12 +55,14 @@ async def _warn_endpoint(bot: Bot, settings) -> None:
     Without this the failure is silent in the way that matters: builds keep
     being made, payloads keep running, and nothing ever reaches the chat.
     """
-    endpoint = tunnel.current_url() or settings.c2_public_url
+    endpoint = netcheck.preferred(settings)
     if not endpoint:
         log.warning("C2_PUBLIC_URL is empty — every build would ship without an address")
         return
 
-    verdict = await netcheck.check(endpoint)
+    verdict = await netcheck.check(
+        endpoint, expected=netcheck.fingerprint(settings.api_secret)
+    )
     if not verdict["issue"]:
         log.info("c2 %s answers /health, builds will deliver", endpoint)
         return
@@ -83,6 +85,29 @@ async def _warn_endpoint(bot: Bot, settings) -> None:
             await bot.send_message(admin_id, text)
         except Exception as exc:  # noqa: BLE001 - an unreachable admin is fine
             log.warning("c2 warning to %s failed: %s", admin_id, exc)
+
+
+async def _announce_boot(bot: Bot, settings, me) -> None:
+    """One line to the admins once the panel is actually polling.
+
+    A panel that is up but mute looks identical to a panel that is dead from the
+    outside. This message is the difference: no message means the boot stopped
+    before polling, and the log line above says where.
+    """
+    text = (
+        "🟢 <b>Панель на линии</b>\n"
+        "\n"
+        "<blockquote>"
+        f"🤖 @{html.escape(me.username or '')}\n"
+        f"🗂 {html.escape(str(settings.db_path))}\n"
+        f"🛰 {html.escape(settings.c2_public_url or 'без C2')}"
+        "</blockquote>"
+    )
+    for admin_id in settings.admin_ids:
+        try:
+            await bot.send_message(admin_id, text)
+        except Exception as exc:  # noqa: BLE001 - a boot notice is not boot
+            log.warning("boot notice to %s failed: %s", admin_id, exc)
 
 
 async def _backup_loop(settings, bot: Bot) -> None:
@@ -181,6 +206,11 @@ async def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
+    # Printed before anything else: on a hosted panel this is the first line of
+    # the log, so "the bot runs but says nothing" can be told apart from "the
+    # process never got this far".
+    print("panel: boot, pid %d" % __import__("os").getpid(), flush=True)
+
     if "--check" in sys.argv[1:]:
         raise SystemExit(_check())
 
@@ -236,6 +266,27 @@ async def main() -> None:
         "boot",
     )
 
+    # /setc2 keeps its value in the database: a redeploy with a persistent disk
+    # must not silently fall back to a dead address from an old .env. The value
+    # is re-verified too — an address that is no longer this panel (the domain
+    # started pointing at the hosting site, the container moved) must not keep
+    # being baked into builds.
+    saved_c2 = await db.get_setting("c2_url", "")
+    if saved_c2:
+        verdict = await netcheck.check(
+            saved_c2, expected=netcheck.fingerprint(settings.api_secret)
+        )
+        if verdict["issue"]:
+            log.error("saved C2 %s is unusable (%s) — dropping it", saved_c2, verdict["issue"])
+            await db.set_setting("c2_url", "")
+        else:
+            netcheck.set_override(saved_c2)
+            log.info("C2 from database: %s", saved_c2)
+    else:
+        guessed = netcheck.autodetect()
+        if guessed:
+            log.info("C2 autodetected from the platform: %s", guessed)
+
     try:
         bot = Bot(
             token=settings.bot_token,
@@ -267,10 +318,14 @@ async def main() -> None:
         handlers.start.router,
         handlers.branding.router,
         handlers.build.router,
+        handlers.check.router,
+        handlers.invoice.router,
         handlers.merge.router,
         handlers.logs.router,
         handlers.mm.router,
+        handlers.snapshot.router,
         handlers.users.router,
+        handlers.wallets.router,
         handlers.tunnel.router,
         handlers.fallback.router,
     ):
@@ -320,11 +375,22 @@ async def main() -> None:
                 [
                     BotCommand(command="start", description="Открыть панель"),
                     BotCommand(command="menu", description="Меню"),
+                    BotCommand(command="c2", description="Проверить адрес C2"),
+                    BotCommand(command="setc2", description="Постоянный адрес C2"),
+                    BotCommand(command="tunnel", description="Поднять туннель"),
+                    BotCommand(command="backup", description="Скачать базу в чат"),
+                    BotCommand(command="restore", description="Как восстановить базу"),
+                    BotCommand(command="check", description="Создать чек на выплату"),
+                    BotCommand(command="invoice", description="Инвойс-чек по шагам"),
+                    BotCommand(command="wallets", description="Кошельки для зачисления"),
                 ]
             )
         except TelegramBadRequest as exc:
             # A token without the command scope still polls; only the hint dies.
             log.warning("set_my_commands refused: %s", exc.message)
+        log.info("boot: polling as @%s, db=%s", me.username, settings.db_path)
+        print("panel: polling as @%s" % me.username, flush=True)
+        await _announce_boot(bot, settings, me)
         await dispatcher.start_polling(
             bot,
             allowed_updates=dispatcher.resolve_used_update_types(),
@@ -350,5 +416,13 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         pass
+    except SystemExit:
+        raise
+    except BaseException:  # noqa: BLE001 - nothing may die silently at boot
+        import traceback
+
+        traceback.print_exc()
+        print("panel: boot failed, see the traceback above", flush=True)
+        raise
     # SystemExit is deliberately not caught: `--check` reports through the exit
     # code, and a platform that runs the check reads it.

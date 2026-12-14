@@ -1,0 +1,25 @@
+# payout-front — пишет ссылку как выплату, а не как панель
+#
+# Заливка:
+#   npm i -g wrangler
+#   cd tools/payout
+#   wrangler deploy
+#   wrangler secret put PANEL_ORIGIN   # https://<адрес панели>, без слэша в конце
+#
+# Потом в .env бота:
+#   PAYOUT_PUBLIC_URL=https://payout-front.<твой-аккаунт>.workers.dev
+#
+# Свой домен (выглядит ближе всего к настоящему):
+#   добавь домен в Cloudflare и раскомментируй routes ниже,
+#   затем PAYOUT_PUBLIC_URL=https://payout.example.com
+
+name = "payout-front"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[observability]
+enabled = true
+
+# routes = [
+#   { pattern = "payout.example.com/*", zone_name = "example.com" }
+# ]

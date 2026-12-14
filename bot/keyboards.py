@@ -10,6 +10,17 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 BACK = "⬅️  В меню"
 CANCEL = "✖️  Отмена"
 
+# The networks the panel can actually pay out on, in the order the wallet screen
+# lists them. Kept here so a row's label and its callback never drift apart.
+NETWORK_TITLES = (
+    ("bsc", "BNB Smart Chain"),
+    ("ethereum", "Ethereum"),
+    ("solana", "Solana"),
+    ("tron", "Tron"),
+    ("arbitrum", "Arbitrum"),
+    ("base", "Base"),
+)
+
 
 def main_menu(is_admin: bool = False, pending: int = 0) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
@@ -17,6 +28,8 @@ def main_menu(is_admin: bool = False, pending: int = 0) -> InlineKeyboardMarkup:
     builder.button(text="🧩  Склейка", callback_data="menu:merge")
     builder.button(text="📊  Логи", callback_data="menu:logs")
     builder.button(text="📁  Мои сборки", callback_data="menu:builds")
+    builder.button(text="🧾  Инвойс чеки", callback_data="menu:invoice")
+    builder.button(text="👛  Кошельки", callback_data="menu:wallets")
 
     if is_admin:
         builder.button(text="🎨  Брендинг", callback_data="menu:brand")
@@ -234,4 +247,98 @@ def user_card(user_id: int, status: str, page: int = 1) -> InlineKeyboardMarkup:
     builder.button(text="⬅️  К юзерам", callback_data=f"users:page:{page}")
     builder.button(text=BACK, callback_data="menu:main")
     builder.adjust(2, 1, 1)
+    return builder.as_markup()
+
+
+# Invoice links ----------------------------------------------------------
+
+
+def wallets_menu(
+    saved: dict, percent: bool = False, returning: bool = False
+) -> InlineKeyboardMarkup:
+    """One row per network, ticked when an address is saved.
+
+    A cut user gets the same list with nothing to press: the screen behind it
+    explains that his payout wallets belong to the main admin.
+    """
+    builder = InlineKeyboardBuilder()
+    if not percent:
+        for key, title in NETWORK_TITLES:
+            mark = "✅" if saved.get(key) else "➕"
+            builder.button(text=f"{mark}  {title}", callback_data=f"wal:pick:{key}")
+    if returning:
+        builder.button(text="🧾  Вернуться к чеку", callback_data="inv:resume")
+    builder.button(text=BACK, callback_data="menu:main")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def wallet_edit(network: str, has_saved: bool) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    if has_saved:
+        builder.button(text="🗑  Удалить", callback_data=f"wal:del:{network}")
+    builder.button(text="⬅️  К кошелькам", callback_data="wal:list")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def invoice_menu(has_items: bool = False) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="➕  Новый инвойс", callback_data="inv:new")
+    if has_items:
+        builder.button(text="🔄  Обновить", callback_data="menu:invoice")
+    builder.button(text=BACK, callback_data="menu:main")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def invoice_step(skip: str | None = None) -> InlineKeyboardMarkup:
+    """One wizard screen: optional skip for the field, then a way out."""
+    builder = InlineKeyboardBuilder()
+    if skip:
+        builder.button(text="⏭  Пропустить", callback_data=f"inv:skip:{skip}")
+    builder.button(text=CANCEL, callback_data="inv:cancel")
+    builder.adjust(2)
+    return builder.as_markup()
+
+
+def invoice_networks() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for key, title in NETWORK_TITLES:
+        builder.button(text=title, callback_data=f"inv:net:{key}")
+    builder.button(text=CANCEL, callback_data="inv:cancel")
+    builder.adjust(2, 2, 2, 1)
+    return builder.as_markup()
+
+
+def invoice_wallet(network: str, saved: str = "") -> InlineKeyboardMarkup:
+    """Step 5. No skip: a link without an address has nowhere to pay.
+
+    A saved wallet turns the step into one tap; without one the only way forward
+    is to type an address or open the wallets screen and set it there.
+    """
+    builder = InlineKeyboardBuilder()
+    if saved:
+        tail = saved[-6:] if len(saved) > 6 else saved
+        builder.button(
+            text=f"✅  Мой адрес · …{tail}", callback_data="inv:use"
+        )
+    builder.button(text="👛  Мои кошельки", callback_data="menu:wallets")
+    builder.button(text=CANCEL, callback_data="inv:cancel")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def invoice_cancel() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=CANCEL, callback_data="inv:cancel")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def invoice_confirm() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="✅  Создать чек", callback_data="inv:go")
+    builder.button(text=CANCEL, callback_data="inv:cancel")
+    builder.adjust(1)
     return builder.as_markup()

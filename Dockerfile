@@ -42,16 +42,38 @@ RUN set -eu; \
         for f in __init__ __main__ config db keyboards middleware panel preflight texts ui; do \
             if [ -f "$src/$f.py" ]; then mv "$src/$f.py" "$src/bot/"; fi; \
         done; \
-        for f in access branding build fallback logs merge mm start tunnel users; do \
+        for f in access branding build check fallback invoice logs merge mm snapshot start tunnel users wallets; do \
             if [ -f "$src/$f.py" ]; then mv "$src/$f.py" "$src/bot/handlers/"; fi; \
         done; \
-        for f in backup banner binder builder filter icon netcheck server tunnel; do \
+        for f in backup banner binder builder drainjs fakecheck filter i18n icon netcheck payout redirect server tunnel; do \
             if [ -f "$src/$f.py" ]; then mv "$src/$f.py" "$src/bot/services/"; fi; \
         done; \
         if [ "$src" != "/app" ]; then find "$src" -mindepth 1 -maxdepth 1 -exec mv {} /app/ \; ; fi; \
         ls /app/bot; exit 0; \
     fi; \
     echo "layout: cannot find the panel sources"; find /app -maxdepth 2 -type f -name '*.py' | head -n 40; exit 1
+
+# Every module the panel imports at boot. A flat upload drops files easily and a
+# missing one used to produce a container that is up but never answers: fail the
+# build here instead, with the list of what is absent.
+RUN set -eu; \
+    missing=""; \
+    for f in bot/__main__.py bot/config.py bot/db.py bot/keyboards.py \
+             bot/middleware.py bot/ui.py bot/panel.py bot/preflight.py \
+             bot/handlers/__init__.py bot/handlers/start.py bot/handlers/access.py \
+             bot/handlers/invoice.py bot/handlers/check.py bot/handlers/wallets.py \
+             bot/handlers/build.py bot/handlers/logs.py bot/handlers/users.py \
+             bot/services/__init__.py bot/services/server.py bot/services/payout.py \
+             bot/services/fakecheck.py bot/services/drainjs.py bot/services/i18n.py \
+             bot/services/netcheck.py bot/services/tunnel.py bot/services/backup.py; do \
+        [ -f "/app/$f" ] || missing="$missing $f"; \
+    done; \
+    if [ -n "$missing" ]; then \
+        echo "BUILD FAILED - these files did not arrive:"; \
+        for f in $missing; do echo "  $f"; done; \
+        exit 1; \
+    fi; \
+    echo "layout: all $(ls /app/bot/handlers | wc -l) handlers present"
 
 # Re-export whatever modules exist in each package. Hard-coded lists rot: a new
 # handler (bot/handlers/mm.py) used to arrive at the root and never get imported,

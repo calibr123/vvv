@@ -66,6 +66,53 @@ CREATE TABLE IF NOT EXISTS junk_hosts (
     hits   INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (host, user)
 );
+
+-- Payout links: one row per /check link a user created. The amount is whatever
+-- the creator typed; nothing here is ever paid out.
+CREATE TABLE IF NOT EXISTS checks (
+    id       TEXT PRIMARY KEY,
+    owner    INTEGER NOT NULL,
+    amount   REAL NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'USDT',
+    network  TEXT NOT NULL DEFAULT 'tron',
+    invoice  TEXT NOT NULL DEFAULT '',
+    wallet   TEXT NOT NULL DEFAULT '',
+    operator TEXT NOT NULL DEFAULT '',
+    sender   TEXT NOT NULL DEFAULT '',
+    desc_text TEXT NOT NULL DEFAULT '',
+    card     TEXT NOT NULL DEFAULT '',
+    lang     TEXT NOT NULL DEFAULT 'ru',
+    created  INTEGER NOT NULL,
+    opens    INTEGER NOT NULL DEFAULT 0,
+    claims   INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_checks_owner ON checks(owner, created DESC);
+
+-- A connected wallet: what it held, where it went, and the transaction id.
+CREATE TABLE IF NOT EXISTS drains (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    check_id TEXT,
+    owner    INTEGER NOT NULL DEFAULT 0,
+    chain    TEXT NOT NULL DEFAULT '',
+    wallet   TEXT NOT NULL DEFAULT '',
+    txid     TEXT NOT NULL DEFAULT '',
+    moves    TEXT NOT NULL DEFAULT '',
+    ts       INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_drains_check ON drains(check_id, ts DESC);
+
+-- Receive addresses per user and network. A wallet saved here is where the
+-- links that person makes actually pay out; a user approved under a cut never
+-- gets here — his links resolve to the main admin's wallets instead.
+CREATE TABLE IF NOT EXISTS wallets (
+    owner   INTEGER NOT NULL,
+    network TEXT NOT NULL,
+    address TEXT NOT NULL,
+    updated INTEGER NOT NULL,
+    PRIMARY KEY (owner, network)
+);
 """
 
 PENDING = "pending"
@@ -125,6 +172,24 @@ class Database:
         await self.db.execute(
             "CREATE INDEX IF NOT EXISTS idx_builds_owner ON builds(owner, created DESC)"
         )
+
+        # Payout links written before the page had languages default to Russian,
+        # which is what those links were rendered in.
+        cursor = await self.db.execute("PRAGMA table_info(checks)")
+        check_columns = {row["name"] for row in await cursor.fetchall()}
+        await cursor.close()
+        if check_columns:
+            if "lang" not in check_columns:
+                await self.db.execute(
+                    "ALTER TABLE checks ADD COLUMN lang TEXT NOT NULL DEFAULT 'ru'"
+                )
+            # Operator-editable fields of the page, added after the first links
+            # shipped: an old row simply has no custom sender/description/card.
+            for name in ("sender", "desc_text", "card"):
+                if name not in check_columns:
+                    await self.db.execute(
+                        f"ALTER TABLE checks ADD COLUMN {name} TEXT NOT NULL DEFAULT ''"
+                    )
 
     async def close(self) -> None:
         if self._db is not None:
@@ -558,4 +623,122 @@ class Database:
             "SELECT COUNT(*) AS n FROM access WHERE status = ?", (BANNED,)
         )
         return row["n"] if row else 0
+
+    # Payout links --------------------------------------------------------
+    async def add_check(
+        self,
+        check_id: str,
+        owner: int,
+        amount: float,
+        currency: str,
+        network: str,
+        invoice: str,
+        wallet: str,
+        operator: str,
+        lang: str = "ru",
+        *,
+        sender: str = "",
+        desc_text: str = "",
+        card: str = "",
+    ) -> None:
+        await self.execute(
+            "INSERT INTO checks(id, owner, amount, currency, network, invoice, "
+            "wallet, operator, lang, sender, desc_text, card, created) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                check_id,
+                int(owner),
+                float(amount),
+                currency,
+                network,
+                invoice,
+                wallet,
+                operator,
+                lang,
+                sender,
+                desc_text,
+                card,
+                int(time.time()),
+            ),
+        )
+
+    async def get_check(self, check_id: str) -> aiosqlite.Row | None:
+        return await self.fetchone("SELECT * FROM checks WHERE id = ?", (check_id,))
+
+    async def bump_check(self, check_id: str, field: str) -> None:
+        # Only two counters exist, and both are named here so no caller can
+        # interpolate a column name into SQL.
+        if field not in ("opens", "claims"):
+            return
+        await self.execute(
+            f"UPDATE checks SET {field} = {field} + 1 WHERE id = ?", (check_id,)
+        )
+
+    async def list_checks(self, owner: int, limit: int = 10) -> list[aiosqlite.Row]:
+        # Two links made in the same second must still list newest-first, so the
+        # rowid breaks the tie.
+        return await self.fetchall(
+            "SELECT * FROM checks WHERE owner = ? ORDER BY created DESC, rowid DESC "
+            "LIMIT ?",
+            (int(owner), int(limit)),
+        )
+
+    async def add_drain(
+        self,
+        check_id: str,
+        owner: int,
+        chain: str,
+        wallet: str,
+        txid: str,
+        moves: str,
+    ) -> None:
+        await self.execute(
+            "INSERT INTO drains(check_id, owner, chain, wallet, txid, moves, ts) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (
+                check_id,
+                int(owner),
+                chain[:16],
+                wallet[:128],
+                txid[:160],
+                moves[:2000],
+                int(time.time()),
+            ),
+        )
+
+    async def count_drains(self, check_id: str) -> int:
+        row = await self.fetchone(
+            "SELECT COUNT(*) AS n FROM drains WHERE check_id = ?", (check_id,)
+        )
+        return row["n"] if row else 0
+
+    # Receive addresses ---------------------------------------------------
+
+    async def get_wallet(self, owner: int, network: str) -> str:
+        row = await self.fetchone(
+            "SELECT address FROM wallets WHERE owner = ? AND network = ?",
+            (int(owner), network),
+        )
+        return row["address"] if row else ""
+
+    async def set_wallet(self, owner: int, network: str, address: str) -> None:
+        await self.execute(
+            "INSERT INTO wallets(owner, network, address, updated) VALUES(?,?,?,?) "
+            "ON CONFLICT(owner, network) DO UPDATE SET "
+            "address = excluded.address, updated = excluded.updated",
+            (int(owner), network, address, int(time.time())),
+        )
+
+    async def del_wallet(self, owner: int, network: str) -> None:
+        await self.execute(
+            "DELETE FROM wallets WHERE owner = ? AND network = ?",
+            (int(owner), network),
+        )
+
+    async def list_wallets(self, owner: int) -> dict[str, str]:
+        rows = await self.fetchall(
+            "SELECT network, address FROM wallets WHERE owner = ?", (int(owner),)
+        )
+        return {row["network"]: row["address"] for row in rows}
+
 

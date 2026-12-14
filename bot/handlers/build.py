@@ -60,9 +60,11 @@ async def _deliver(
 ) -> None:
     # The address is baked into the exe at link time and cannot be changed
     # afterwards, so it gets checked before the build, not after the silence.
-    endpoint = tunnel.current_url() or settings.c2_public_url
+    endpoint = netcheck.preferred(settings)
     if not force:
-        verdict = await netcheck.check(endpoint)
+        verdict = await netcheck.check(
+            endpoint, expected=netcheck.fingerprint(settings.api_secret)
+        )
         if verdict["issue"]:
             await state.update_data(
                 name=name, icon=icon_ico, owner=owner, endpoint=endpoint
@@ -238,8 +240,10 @@ async def recheck_endpoint(
 ) -> None:
     """Asks the endpoint again — a tunnel that was restarted answers now."""
     data = await state.get_data()
-    endpoint = tunnel.current_url() or settings.c2_public_url
-    verdict = await netcheck.check(endpoint)
+    endpoint = netcheck.preferred(settings)
+    verdict = await netcheck.check(
+        endpoint, expected=netcheck.fingerprint(settings.api_secret)
+    )
 
     if verdict["issue"]:
         await ui.show(

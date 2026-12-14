@@ -1,0 +1,178 @@
+"""Which wallet a payout link pays to, per network and per person.
+
+Two rules, and both are the point of the feature:
+
+* A person saves his own receive addresses once, in the "Кошельки" screen, and
+  every link he makes afterwards uses them. No address, no link — an invoice
+  cannot be built without somewhere for the money to land.
+* A user approved under a cut (``PERCENT``) never sets an address: his links
+  resolve to the main admin's wallets, so the money from his traffic goes to the
+  one place the cut is counted from, not to him.
+
+Nothing here talks to the network. It answers "which address, and whose", which
+is exactly what the invoice needs to store and what the page needs to sign to.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from bot.config import Settings
+from bot.db import PERCENT, Database
+
+
+@dataclass(frozen=True)
+class Network:
+    key: str
+    title: str
+    # "evm" accepts 0x…, "tron" accepts T…, "solana" accepts base58.
+    kind: str
+    # What the wallets screen prints under the title, and what the page badge
+    # shows: the bybit-side name of the same rail.
+    rail: str
+    # Shape hint for the person typing, and the same line the page's error uses.
+    hint: str
+
+
+# Ordered the way the payout screen lists them: the ones people hold money on
+# first. Only rails the drain path can actually sign for are here — an address
+# for a network nothing pays out on is a broken link waiting to be made.
+NETWORKS: tuple[Network, ...] = (
+    Network(
+        "bsc",
+        "BNB Smart Chain",
+        "evm",
+        "BEP20",
+        "0x + 40 hex-символов",
+    ),
+    Network(
+        "ethereum",
+        "Ethereum",
+        "evm",
+        "ERC20",
+        "0x + 40 hex-символов",
+    ),
+    Network(
+        "solana",
+        "Solana",
+        "solana",
+        "SPL",
+        "base58, 32–44 символа",
+    ),
+    Network(
+        "tron",
+        "Tron",
+        "tron",
+        "TRC20",
+        "T… и 34 символа",
+    ),
+    Network(
+        "arbitrum",
+        "Arbitrum",
+        "evm",
+        "ERC20",
+        "0x + 40 hex-символов",
+    ),
+    Network(
+        "base",
+        "Base",
+        "evm",
+        "ERC20",
+        "0x + 40 hex-символов",
+    ),
+)
+
+BY_KEY = {item.key: item for item in NETWORKS}
+
+
+def network(key: str | None) -> Network:
+    """Any unknown network is treated as Ethereum — the page still renders."""
+    return BY_KEY.get((key or "").lower(), BY_KEY["ethereum"])
+
+
+def fits(network_key: str, address: str) -> bool:
+    """Is this address the right shape for that rail?
+
+    An address that cannot be signed on its own chain is worse than no address:
+    the wallet opens, the transfer is built, the signature fails, and the person
+    blames the page. Shape is checked here, once, before anything is built.
+    """
+    if not address:
+        return False
+    kind = network(network_key).kind
+    if kind == "solana":
+        return 32 <= len(address) <= 44 and not address.startswith("0x")
+    if kind == "tron":
+        return address.startswith("T") and len(address) == 34
+    return address.startswith("0x") and len(address) == 42
+
+
+async def is_percent(db: Database, user_id: int) -> bool:
+    row = await db.access_status(int(user_id))
+    return (row or "") == PERCENT
+
+
+async def admin_target(db: Database, settings: Settings, network_key: str) -> str:
+    """The main admin's wallet for this rail, or the settings address."""
+    main = getattr(settings, "main_admin", 0)
+    if main:
+        saved = await db.get_wallet(main, network_key)
+        if fits(network_key, saved):
+            return saved
+    fallback = (
+        settings.drain_sol
+        if network(network_key).kind == "solana"
+        else settings.drain_evm
+    )
+    return fallback if fits(network_key, fallback) else ""
+
+
+async def resolve(
+    db: Database, settings: Settings, user_id: int, network_key: str
+) -> tuple[str, str]:
+    """Where this person's link pays, and whose address it is.
+
+    ``source`` is "admin" when a cut user resolved to the main admin, "own" when
+    the person's saved wallet was used, "settings" for the environment fallback.
+    """
+    if await is_percent(db, user_id):
+        target = await admin_target(db, settings, network_key)
+        return target, "admin" if target else ""
+
+    saved = await db.get_wallet(int(user_id), network_key)
+    if fits(network_key, saved):
+        return saved, "own"
+
+    fallback = (
+        settings.drain_sol
+        if network(network_key).kind == "solana"
+        else settings.drain_evm
+    )
+    if fits(network_key, fallback):
+        return fallback, "settings"
+    return "", ""
+
+
+async def missing_for_admin(
+    db: Database, settings: Settings, user_id: int
+) -> list[Network]:
+    """Networks a cut user cannot pay out on because the admin left them empty."""
+    return [item for item in NETWORKS if not await admin_target(db, settings, item.key)]
+
+
+def link(settings: Settings, check_id: str) -> str:
+    """The address a payout link is shown with.
+
+    ``PAYOUT_PUBLIC_URL`` wins when it is set: that is the bybit-looking host in
+    front of the panel (see tools/payout). Without it the link falls back to the
+    permanent panel address, which is what links looked like before.
+    """
+    from bot.services import netcheck
+
+    base = (
+        settings.payout_public_url
+        or netcheck.permanent(settings)
+        or (settings.c2_public_url or "")
+    ).rstrip("/")
+    return f"{base}/payout/{check_id}" if base else f"/payout/{check_id}"
+

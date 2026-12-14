@@ -2,3 +2,16 @@
 .venv/
 __pycache__/
 bin/
+
+# Live data belongs to the install, not to the repository: panel.db holds the
+# join requests, panel.log holds payload traffic. Committing them publishes
+# real people's ids, and a tracked file is what made a wiped container look
+# like "the requests vanished from git" instead of "the disk was reset".
+data/panel.db
+data/panel.log
+data/panel.db-wal
+data/panel.db-shm
+data/panel.db.wiped
+data/backups/
+data/builds/
+data/uploads/

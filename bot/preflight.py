@@ -190,7 +190,43 @@ def check() -> Report:
     except OSError as exc:  # the probe itself is allowed to fail
         report.note(f"проверка порта не удалась: {exc}")
 
+    _endpoint_notes(report)
     return report
+
+
+def _endpoint_notes(report: Report) -> None:
+    """The address in C2_PUBLIC_URL (or /setc2) is glued into every exe forever."""
+    from types import SimpleNamespace
+
+    from bot.services import netcheck
+
+    raw = (os.environ.get("C2_PUBLIC_URL", "") or "").strip().rstrip("/")
+    stable = netcheck.permanent(SimpleNamespace(c2_public_url=raw))
+
+    if not stable:
+        if raw and netcheck.is_quick(raw):
+            report.problem(
+                f"C2_PUBLIC_URL — одноразовый туннель ({netcheck.host_of(raw)}): "
+                "умрёт вместе с процессом, все сборки под ним замолчат. "
+                "Постоянный адрес — домен панели (/setc2), tools/worker или Funnel"
+            )
+        else:
+            report.problem(
+                "постоянного адреса нет — задай C2_PUBLIC_URL или /setc2, "
+                "иначе сборки уйдут в пустоту"
+            )
+        return
+
+    suffix = ", воркер-редиректор включён" if os.environ.get(
+        "C2_REDIRECT_SECRET", ""
+    ).strip() else ""
+    report.note(f"C2: {stable} (постоянный{suffix})")
+
+    host = netcheck.host_of(stable)
+    try:
+        socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, OSError):
+        report.problem(f"{host} не резолвится — exe не сможет достучаться")
 
 
 def summary(report: Report) -> str:
