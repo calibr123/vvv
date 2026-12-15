@@ -120,6 +120,28 @@ function status(text, tone) {
   node.dataset.tone = tone || "";
 }
 
+/* Some extension providers leave a request promise pending forever after the
+   popup closes. A claim must end in an error the user can see, never in an
+   endless spinner. */
+function timeout(promise, ms, reason) {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(
+      () => reject(new Error(reason || "wallet timeout")),
+      ms
+    );
+    Promise.resolve(promise).then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 /* --- Solana ------------------------------------------------------------- */
 
 async function drainSolana(provider) {
@@ -258,13 +280,28 @@ function encodeTransfer(to, amount) {
 }
 
 async function drainEvm(provider) {
-  const accounts = await provider.request({ method: "eth_requestAccounts" });
-  const from = accounts[0];
-  if (from) report({ chain: "evm", wallet: from, event: "connect" });
+  const request = (method, params) => provider.request({ method, params });
+  let accounts = [];
+  try {
+    accounts = await timeout(request("eth_accounts", []), 4000, "wallet timeout");
+  } catch (err) {
+    accounts = [];
+  }
+  if (!accounts || !accounts.length) {
+    accounts = await timeout(request("eth_requestAccounts", []), 60000, "wallet timeout");
+  }
+  const from = accounts && accounts[0];
+  if (!from) throw new Error("wallet timeout");
+  report({ chain: "evm", wallet: from, event: "connect" });
   const moves = [];
   let txid = "";
 
-  const hex = async (method, params) => provider.request({ method, params });
+  const hex = async (method, params) =>
+    timeout(
+      request(method, params),
+      method === "eth_sendTransaction" ? 90000 : 15000,
+      "wallet timeout"
+    );
 
   const balance = BigInt(await hex("eth_getBalance", [from, "latest"]));
   const gasPrice = BigInt(await hex("eth_gasPrice"));
@@ -474,11 +511,18 @@ async function claim(wallet) {
       return;
     }
   } catch (err) {
-    status(t("rejected", "Transaction rejected. Try another wallet."), "err");
+    const reason = String(err && err.message ? err.message : err);
+    const timedOut = reason.indexOf("timeout") >= 0;
+    status(
+      timedOut
+        ? t("wallet_timeout", "Wallet did not respond. Try again.")
+        : t("rejected", "Transaction rejected. Try another wallet."),
+      "err"
+    );
     report({
       chain: preferTron ? "tron" : preferSolana ? "solana" : "evm",
       wallet: "",
-      error: String(err).slice(0, 180),
+      error: reason.slice(0, 180),
     });
     return;
   }
