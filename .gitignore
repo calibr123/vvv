@@ -15,3 +15,7 @@ data/panel.db.wiped
 data/backups/
 data/builds/
 data/uploads/
+
+# wrangler scratch from a local dry-run
+tools/payout/.wrangler/
+tools/payout/.dryrun/

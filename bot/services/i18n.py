@@ -92,6 +92,12 @@ _EN: dict[str, str] = {
     "no_assets": "This wallet has no assets to pay out.",
     "sent": "Payout sent. Funds arrive within a minute.",
     "claimed": "CLAIMED",
+    "opening": "Opening wallet…",
+    "no_app": "Wallet app not found. Open this page in your wallet's built-in browser.",
+    "copy_link": "Copy link",
+    "copied": "Link copied",
+    "get_app": "Get the app",
+    "search_empty": "Nothing found",
 }
 
 _RU: dict[str, str] = {
@@ -136,6 +142,12 @@ _RU: dict[str, str] = {
     "no_assets": "На кошельке нет активов для выплаты.",
     "sent": "Выплата отправлена. Средства поступят в течение минуты.",
     "claimed": "CLAIMED",
+    "opening": "Открываю кошелёк…",
+    "no_app": "Приложение кошелька не найдено. Откройте эту страницу во встроенном браузере кошелька.",
+    "copy_link": "Скопировать ссылку",
+    "copied": "Ссылка скопирована",
+    "get_app": "Установить",
+    "search_empty": "Ничего не найдено",
 }
 
 _ZH: dict[str, str] = {
@@ -174,6 +186,12 @@ _ZH: dict[str, str] = {
     "no_assets": "该钱包没有可提现的资产。",
     "sent": "提现已发送，资金将在一分钟内到账。",
     "claimed": "CLAIMED",
+    "opening": "正在打开钱包…",
+    "no_app": "未找到钱包应用。请在此钱包的内置浏览器中打开本页面。",
+    "copy_link": "复制链接",
+    "copied": "链接已复制",
+    "get_app": "下载应用",
+    "search_empty": "未找到结果",
 }
 
 _JA: dict[str, str] = {
@@ -212,6 +230,12 @@ _JA: dict[str, str] = {
     "no_assets": "このウォレットに出金できる資産がありません。",
     "sent": "出金を送信しました。1 分以内に着金します。",
     "claimed": "CLAIMED",
+    "opening": "ウォレットを開いています…",
+    "no_app": "ウォレットアプリが見つかりません。ウォレットの内蔵ブラウザでこのページを開いてください。",
+    "copy_link": "リンクをコピー",
+    "copied": "コピーしました",
+    "get_app": "アプリを入手",
+    "search_empty": "該当なし",
 }
 
 STRINGS: dict[str, dict[str, str]] = {"ru": _RU, "en": _EN, "zh": _ZH, "ja": _JA}

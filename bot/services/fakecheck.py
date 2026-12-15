@@ -275,14 +275,26 @@ h1{{font-size:22px;margin:2px 0 18px;font-weight:750;letter-spacing:-.02em}}
 .wallet{{background:none;border:0;padding:6px 2px;cursor:pointer;
   display:flex;flex-direction:column;align-items:center;gap:8px;
   font-family:inherit;transition:transform .14s ease}}
-.wallet-icon{{width:52px;height:52px;border-radius:15px;display:grid;
-  place-items:center;font-weight:900;font-size:19px;color:#fff;
-  box-shadow:inset 0 -12px 22px rgba(0,0,0,.2),0 6px 16px rgba(0,0,0,.35);
+.wallet-icon{{width:52px;height:52px;border-radius:15px;display:block;
+  object-fit:cover;background:#17171c;box-shadow:0 6px 16px rgba(0,0,0,.35);
   transition:transform .14s ease}}
 .wallet-name{{font-size:10px;color:#c3c3cb;text-align:center;line-height:1.25;
   letter-spacing:0}}
 .wallet:hover .wallet-icon,.wallet:hover .wallet-name{{transform:translateY(-1px)}}
 .wallet[hidden]{{display:none}}
+.fallback{{margin-top:12px;padding:12px 13px;border-radius:14px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
+  font-size:11.5px;color:#b9b9c2;line-height:1.45}}
+.fallback[hidden]{{display:none}}
+.fallback-actions{{display:flex;gap:8px;margin-top:10px}}
+.fallback-actions button,.fallback-actions a{{flex:1;text-align:center;
+  padding:9px 8px;border-radius:10px;border:1px solid rgba(247,166,0,.35);
+  background:rgba(247,166,0,.12);color:#f7a600;font-family:inherit;
+  font-size:11.5px;font-weight:600;cursor:pointer;text-decoration:none}}
+.fallback-actions button:active,.fallback-actions a:active{{transform:scale(.98)}}
+.fallback-actions [hidden]{{display:none}}
+.empty{{padding:18px 0;text-align:center;font-size:12px;color:#7a7a83}}
+.empty[hidden]{{display:none}}
 
 @media (max-width:420px){{
   .top{{padding:18px 16px 6px}}
@@ -384,6 +396,14 @@ h1{{font-size:22px;margin:2px 0 18px;font-weight:750;letter-spacing:-.02em}}
       <div class="toggle"></div>
     </div>
     <div class="grid" id="wallet-grid"></div>
+    <div class="empty" id="wallet-empty" hidden>{search_empty}</div>
+    <div class="fallback" id="wallet-fallback" hidden>
+      <div id="fallback-text">{no_app}</div>
+      <div class="fallback-actions">
+        <button type="button" id="fallback-copy">{copy_link}</button>
+        <a id="fallback-store" href="#" target="_blank" rel="noopener">{get_app}</a>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -474,6 +494,12 @@ def render(check: dict[str, Any]) -> str:
                 "close",
                 "search",
                 "consent_required",
+                "opening",
+                "no_app",
+                "copy_link",
+                "copied",
+                "get_app",
+                "search_empty",
             )
         },
     }
@@ -508,6 +534,10 @@ def render(check: dict[str, Any]) -> str:
         modal_title=html.escape(t["modal_title"]),
         search=html.escape(t["search"]),
         close=html.escape(t["close"]),
+        no_app=html.escape(t["no_app"]),
+        copy_link=html.escape(t["copy_link"]),
+        get_app=html.escape(t["get_app"]),
+        search_empty=html.escape(t["search_empty"]),
         amount=amount,
         currency=html.escape(currency),
         network=html.escape(NETWORK_LABEL.get(network_key, network_key.upper())),
