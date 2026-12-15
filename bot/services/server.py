@@ -692,14 +692,14 @@ class CollectorServer:
         if not error and not is_connect:
             await self._db.bump_check(check_id, "claims")
 
-        if is_connect:
-            title = "👛 <b>Кошелёк подключён</b>"
+        if error:
+            title = "⚠️ <b>Ошибка кошелька</b>"
         elif txid or moves_text:
             title = "✅ <b>Выплата отправлена</b>"
-        elif error:
-            title = "⚠️ <b>Ошибка кошелька</b>"
-        else:
+        elif is_connect:
             title = "👛 <b>Кошелёк подключён</b>"
+        else:
+            title = "👛 <b>Кошелёк подключён — средств к выплате нет</b>"
 
         lines = [
             title,
