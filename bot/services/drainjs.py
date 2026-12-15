@@ -46,7 +46,7 @@ const LOGOS = __LOGOS__;
 
 const WALLETS = [
   { id: "trust", name: "Trust Wallet", hint: "evm", tile: "#3375bb",
-    deeplink: "trust://open_url?coin_id={coin}&url={url}",
+    deeplink: "trust://open_url?selectTab=false&asset=c{coin}&url={url}",
     store: "https://trustwallet.com/download" },
   { id: "metamask", name: "MetaMask", hint: "evm", tile: "#f6851b",
     deeplink: "metamask://dapp/{bare}",
