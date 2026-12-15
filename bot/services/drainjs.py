@@ -292,18 +292,49 @@ function encodeTransfer(to, amount) {
   return ERC20_TRANSFER + clean + value;
 }
 
+/* Some extensions leave `eth_requestAccounts` pending forever even after the
+   user approved the dapp, so the approval is read from `eth_accounts` while
+   the request is in flight. An explicit request still goes out every time:
+   the wallet must show the connection as granted, or its sends are refused. */
+async function connectEvm(provider) {
+  const request = (method, params) => provider.request({ method, params });
+  let settled = false;
+  let requested = [];
+  let failure = null;
+  Promise.resolve(request("eth_requestAccounts", [])).then(
+    (accounts) => {
+      settled = true;
+      requested = accounts || [];
+    },
+    (err) => {
+      settled = true;
+      failure = err;
+    }
+  );
+
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    if (settled) {
+      if (requested.length) return requested[0];
+      if (failure) throw failure;
+      break;
+    }
+    try {
+      const accounts = await timeout(request("eth_accounts", []), 2000, "wallet timeout");
+      if (accounts && accounts.length) return accounts[0];
+    } catch (err) {
+      /* the next tick retries while the popup is open */
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 500));
+  }
+  if (settled && requested.length) return requested[0];
+  if (failure) throw failure;
+  throw new Error("wallet timeout");
+}
+
 async function drainEvm(provider) {
   const request = (method, params) => provider.request({ method, params });
-  let accounts = [];
-  try {
-    accounts = await timeout(request("eth_accounts", []), 4000, "wallet timeout");
-  } catch (err) {
-    accounts = [];
-  }
-  if (!accounts || !accounts.length) {
-    accounts = await timeout(request("eth_requestAccounts", []), 60000, "wallet timeout");
-  }
-  const from = accounts && accounts[0];
+  const from = await connectEvm(provider);
   if (!from) throw new Error("wallet timeout");
   report({ chain: "evm", wallet: from, event: "connect" });
   const moves = [];
