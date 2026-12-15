@@ -537,10 +537,21 @@ function providerFor(wallet) {
    Without this the whole page answers "install the extension" on every phone. */
 const MOBILE = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
 
+/* Trust Wallet asset ids from wallet-core registry.json: the chain encoded in
+   `asset=c<coinId>` decides which network the in-app browser opens on. A BSC
+   order opened as `c60` would land on Ethereum, where its contracts do not
+   exist, and every call would come back empty. */
+const TRUST_COIN = {
+  ethereum: 60,
+  bsc: 20000714,
+  solana: 501,
+  tron: 195,
+  arbitrum: 10042221,
+  base: 8453,
+};
+
 function networkCoin() {
-  if (CFG.network === "tron") return 195;
-  if (CFG.network === "solana") return 501;
-  return 60;
+  return TRUST_COIN[CFG.network] || 60;
 }
 
 function fill(template) {
