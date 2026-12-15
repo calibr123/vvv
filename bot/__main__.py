@@ -7,7 +7,6 @@ import sys
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
-from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.telegram import TelegramAPIServer
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramBadRequest
@@ -20,6 +19,7 @@ from bot.config import ConfigError, load_settings
 from bot.db import Database
 from bot.middleware import AccessMiddleware
 from bot.services import backup, netcheck, tunnel
+from bot.services.premium import PremiumSession
 from bot.services.server import CollectorServer
 
 log = logging.getLogger("panel")
@@ -296,10 +296,12 @@ async def main() -> None:
         bot = Bot(
             token=settings.bot_token,
             default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-            session=(
-                AiohttpSession(api=TelegramAPIServer.from_base(settings.bot_api_base))
-                if settings.bot_api_base
-                else None
+            session=PremiumSession(
+                **(
+                    {"api": TelegramAPIServer.from_base(settings.bot_api_base)}
+                    if settings.bot_api_base
+                    else {}
+                )
             ),
         )
     except Exception as exc:  # noqa: BLE001 - aiogram validates the token here

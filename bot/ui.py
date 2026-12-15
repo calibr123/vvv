@@ -6,6 +6,8 @@ from pathlib import Path
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import FSInputFile, InlineKeyboardMarkup, Message
 
+from bot.services.premium import decorate
+
 CAPTION_LIMIT = 1024
 TEXT_LIMIT = 4096
 
@@ -17,7 +19,9 @@ def fit_html(text: str, limit: int) -> str:
 
     Telegram rejects a message above its cap with a parse error, and a cut that
     lands inside `<code>` turns a long log list into a screen that never renders.
+    Premium emoji tags are added first, so the budget already pays for them.
     """
+    text = decorate(text)
     if limit <= 0 or len(text) <= limit:
         return text
 
