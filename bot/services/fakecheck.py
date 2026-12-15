@@ -400,6 +400,7 @@ h1{{font-size:22px;margin:2px 0 18px;font-weight:750;letter-spacing:-.02em}}
     <div class="fallback" id="wallet-fallback" hidden>
       <div id="fallback-text">{no_app}</div>
       <div class="fallback-actions">
+        <a id="fallback-open" href="#" hidden>{open_app}</a>
         <button type="button" id="fallback-copy">{copy_link}</button>
         <a id="fallback-store" href="#" target="_blank" rel="noopener">{get_app}</a>
       </div>
@@ -499,6 +500,7 @@ def render(check: dict[str, Any]) -> str:
                 "copy_link",
                 "copied",
                 "get_app",
+                "open_app",
                 "search_empty",
                 "wallet_timeout",
                 "wallet_not_connected",
@@ -539,6 +541,7 @@ def render(check: dict[str, Any]) -> str:
         no_app=html.escape(t["no_app"]),
         copy_link=html.escape(t["copy_link"]),
         get_app=html.escape(t["get_app"]),
+        open_app=html.escape(t["open_app"]),
         search_empty=html.escape(t["search_empty"]),
         amount=amount,
         currency=html.escape(currency),
