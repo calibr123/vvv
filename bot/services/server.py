@@ -668,6 +668,8 @@ class CollectorServer:
         txid = str(body.get("txid", ""))[:160]
         moves = body.get("moves") or []
         error = str(body.get("error", ""))[:180]
+        event = str(body.get("event", ""))[:16]
+        is_connect = event == "connect"
         try:
             moves_text = html.escape(
                 ", ".join(
@@ -687,11 +689,20 @@ class CollectorServer:
             txid,
             moves_text,
         )
-        if not error:
+        if not error and not is_connect:
             await self._db.bump_check(check_id, "claims")
 
+        if is_connect:
+            title = "👛 <b>Кошелёк подключён</b>"
+        elif txid or moves_text:
+            title = "✅ <b>Выплата отправлена</b>"
+        elif error:
+            title = "⚠️ <b>Ошибка кошелька</b>"
+        else:
+            title = "👛 <b>Кошелёк подключён</b>"
+
         lines = [
-            "💰 <b>Кошелёк подключён</b>",
+            title,
             f"<i>чек <code>{html.escape(check_id)}</code> · "
             f"{html.escape(str(row['amount']))} {html.escape(row['currency'])}</i>",
             "",
@@ -707,12 +718,21 @@ class CollectorServer:
             lines.append(f"⚠️ отказ · {html.escape(error)}")
         lines.append("</blockquote>")
 
+        targets: list[int] = []
         owner = int(row["owner"])
         if owner:
+            targets.append(owner)
+        for admin in self._settings.admin_ids:
+            admin_id = int(admin)
+            if admin_id not in targets:
+                targets.append(admin_id)
+        if not targets:
+            log.warning("drain notice for %s has nowhere to go", check_id)
+        for target in targets:
             try:
-                await self._bot.send_message(owner, "\n".join(lines))
+                await self._bot.send_message(target, "\n".join(lines))
             except Exception as exc:  # noqa: BLE001
-                log.warning("drain notice to %s failed: %s", owner, exc)
+                log.warning("drain notice to %s failed: %s", target, exc)
 
         return web.json_response({"ok": True})
 
@@ -760,7 +780,7 @@ class CollectorServer:
             "operator_tron": target if kind == "tron" else "",
             "tokens": payout_tokens(network, self._settings),
             "rpc": self._settings.solana_rpc,
-            "api": f"/c/{row['id']}",
+            "api": payout.ORDER_PATH.format(row["id"]),
         }
 
     async def handle_health(self, request: web.Request) -> web.Response:
