@@ -19,8 +19,8 @@ from bot import keyboards
 from bot.config import Settings
 from bot.db import PERCENT, Database
 from bot.services.builder import human_size
-from bot.services import payout
-from bot.services.fakecheck import payout_tokens, render as render_check
+from bot.services import drainjs, payout
+from bot.services.fakecheck import PAGE, payout_tokens, render as render_check
 from bot.services.filter import junk_reason
 from bot.texts import (
     LOG_PERCENT_START,
@@ -792,6 +792,11 @@ class CollectorServer:
                 "ok": True,
                 "panel": hashlib.sha256(
                     self._settings.api_secret.encode("utf-8")
+                ).hexdigest()[:12],
+                # The payout page is one string; hashing it answers "did the
+                # rebuild actually pick up the new code?" from a single request.
+                "build": hashlib.sha256(
+                    (drainjs.SCRIPT + PAGE).encode("utf-8")
                 ).hexdigest()[:12],
                 "ts": int(time.time()),
             }
