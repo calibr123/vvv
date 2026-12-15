@@ -46,16 +46,16 @@ const LOGOS = __LOGOS__;
 
 const WALLETS = [
   { id: "trust", name: "Trust Wallet", hint: "evm", tile: "#3375bb",
-    deeplink: "https://link.trustwallet.com/open_url?coin_id={coin}&url={url}",
+    deeplink: "trust://open_url?coin_id={coin}&url={url}",
     store: "https://trustwallet.com/download" },
   { id: "metamask", name: "MetaMask", hint: "evm", tile: "#f6851b",
-    deeplink: "https://metamask.app.link/dapp/{bare}",
+    deeplink: "metamask://dapp/{bare}",
     store: "https://metamask.io/download" },
   { id: "binance", name: "Binance Web3", hint: "evm", tile: "#f0b90b",
-    deeplink: "https://app.binance.com/cedefi/openDapp?deeplink={url}",
+    deeplink: "bnc://app.binance.com/cedefi/openDapp?deeplink={url}",
     store: "https://www.binance.com/en/download" },
   { id: "safepal", name: "SafePal", hint: "evm", tile: "#4a4aff",
-    deeplink: "https://link.safepal.com/dapp?url={url}",
+    deeplink: "",
     store: "https://www.safepal.com/download" },
   { id: "tokenpocket", name: "TokenPocket", hint: "multi", tile: "#2980fe",
     deeplink: "tpdapp://open?params={json}",
@@ -64,7 +64,7 @@ const WALLETS = [
     deeplink: "",
     store: "https://www.fireblocks.com/" },
   { id: "bitget", name: "Bitget Wallet", hint: "multi", tile: "#00a3ff",
-    deeplink: "https://bkcode.vip/dapp?url={url}",
+    deeplink: "",
     store: "https://web3.bitget.com/en/wallet-download" },
   { id: "best", name: "Best Wallet", hint: "evm", tile: "#7b7bff",
     deeplink: "",
@@ -79,7 +79,7 @@ const WALLETS = [
     deeplink: "okx://wallet/dapp/url?dappUrl={url}",
     store: "https://www.okx.com/web3" },
   { id: "solflare", name: "Solflare", hint: "sol", tile: "#ff7a2f",
-    deeplink: "https://solflare.com/ul/v1/browse/{url}?ref={ref}",
+    deeplink: "solflare://ul/v1/browse/{url}?ref={ref}",
     store: "https://solflare.com/download" },
 ];
 
@@ -390,9 +390,9 @@ function showFallback(wallet) {
   }
 }
 
-/* The app either takes over the tab or it does not. A second and a half later
-   the page is still in front: nothing handled the link, so show the manual
-   route instead of leaving a dead button. */
+/* The app either takes over the tab or it does not. A couple of seconds
+   later the page is still in front: nothing handled the scheme, so show the
+   manual route instead of leaving a dead button. */
 function openInWallet(wallet) {
   const fallback = $("#wallet-fallback");
   if (fallback) fallback.hidden = true;
@@ -420,7 +420,7 @@ function openInWallet(wallet) {
     document.removeEventListener("visibilitychange", watch);
     if (left || document.hidden) return;
     showFallback(wallet);
-  }, 1600);
+  }, 2500);
 }
 
 function pick(wallet) {
