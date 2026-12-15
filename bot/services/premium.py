@@ -217,6 +217,18 @@ ALIAS: dict[str, str] = {
     "⏭": "▶️",
     "✏️": "✨",
     "📝": "💬",
+    "🔄": "▶️",
+    "♻️": "▶️",
+    "🔁": "▶️",
+    "📄": "💬",
+    "🆔": "👤",
+    "🛰": "🛸",
+    "🟢": "✅",
+    "🤖": "👾",
+    "🧹": "✨",
+    # No left arrow in the pack. The up arrow is the same gesture on a phone
+    # keyboard: leave this screen, go back up the menu.
+    "⬅️": "🔝",
 }
 
 # Alias first, then whatever the pack ships under its own character.
