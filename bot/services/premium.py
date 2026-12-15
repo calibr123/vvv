@@ -19,9 +19,21 @@ into the length-fitting step and again in the session without doubling a tag.
 
 from __future__ import annotations
 
+import os
 import re
 
 from aiogram.client.session.aiohttp import AiohttpSession
+
+# Bot API only lets a bot draw custom emoji when its owner holds Telegram
+# Premium or the bot bought a username on Fragment. If that lapses, every call
+# carrying a tag fails and the whole bot goes dark — so one switch turns the
+# decoration off without touching a single string.
+ENABLED = os.environ.get("PREMIUM_EMOJI", "1").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+    "off",
+}
 
 # emoji -> custom_emoji_id, dumped from t.me/addemoji/AdaptiveStatus
 E: dict[str, str] = {
@@ -199,6 +211,12 @@ ALIAS: dict[str, str] = {
     "📥": "⏬",
     "⏳": "⏰",
     "📊": "📶",
+    "📁": "💼",
+    "🗂": "💼",
+    "🗄": "💼",
+    "⏭": "▶️",
+    "✏️": "✨",
+    "📝": "💬",
 }
 
 # Alias first, then whatever the pack ships under its own character.
@@ -230,12 +248,36 @@ def tag(emoji: str) -> str:
 
 def decorate(text: str) -> str:
     """Every known emoji in the text becomes a premium one, in place."""
-    if not text:
+    if not ENABLED or not text:
         return text
     parts = _SKIP.split(text)
     for index in range(0, len(parts), 2):
         parts[index] = _PATTERN.sub(lambda hit: tag(hit.group(0)), parts[index])
     return "".join(parts)
+
+
+def split_icon(text: str) -> tuple[str | None, str]:
+    """(custom_emoji_id, label) for one inline button.
+
+    A button carries its icon in `icon_custom_emoji_id`, not in the text: the
+    Bot API draws that icon *before* the label, so an emoji left in the string
+    shows up twice. The leading character supplies the icon and is cut from the
+    label. A label that is nothing but an emoji keeps it as text — an empty
+    button caption is not a button.
+    """
+    if not ENABLED or not text:
+        return None, text
+
+    body = text.lstrip()
+    hit = _PATTERN.match(body)
+    if not hit:
+        return None, text
+
+    rest = body[hit.end() :].lstrip()
+    if not rest:
+        return None, text
+
+    return _RESOLVED[hit.group(0)], rest
 
 
 # Only these parse HTML on the server. AnswerCallbackQuery also has a `text`,

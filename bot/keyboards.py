@@ -3,9 +3,17 @@ from __future__ import annotations
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from bot.services.premium import split_icon
+
 # Emoji go in front of every label so a row is readable at a glance. The emoji
 # matches the screen's icon, not the action — Telegram already ships a
 # direction arrow in the callback, not in the text.
+#
+# A button cannot carry a `<tg-emoji>` tag: keyboards have no entities. The Bot
+# API has its own slot for it instead, `icon_custom_emoji_id`, drawn before the
+# label. So the emoji that used to sit in the string is moved into that slot by
+# `_add` — same pack, same look as the message above the keyboard, and no
+# doubled glyph.
 
 BACK = "⬅️  В меню"
 CANCEL = "✖️  Отмена"
@@ -22,20 +30,51 @@ NETWORK_TITLES = (
 )
 
 
+def _add(
+    builder: InlineKeyboardBuilder,
+    text: str,
+    style: str | None = None,
+    **kwargs,
+) -> None:
+    """Adds one button, moving its leading emoji into the premium icon slot.
+
+    `style` is the Bot API button tint — danger/success/primary. It is set only
+    where the colour carries meaning (a delete looks like a delete), never for
+    decoration.
+    """
+    icon, label = split_icon(text)
+    kwargs["text"] = label
+    if icon:
+        kwargs["icon_custom_emoji_id"] = icon
+    if style:
+        kwargs["style"] = style
+    builder.button(**kwargs)
+
+
+def _row(text: str, style: str | None = None, **kwargs) -> InlineKeyboardButton:
+    """The same button, for the handful of keyboards written as a plain row."""
+    icon, label = split_icon(text)
+    if icon:
+        kwargs["icon_custom_emoji_id"] = icon
+    if style:
+        kwargs["style"] = style
+    return InlineKeyboardButton(text=label, **kwargs)
+
+
 def main_menu(is_admin: bool = False, pending: int = 0) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text="🛠  Сборка", callback_data="menu:build")
-    builder.button(text="🧩  Склейка", callback_data="menu:merge")
-    builder.button(text="📊  Логи", callback_data="menu:logs")
-    builder.button(text="📁  Мои сборки", callback_data="menu:builds")
-    builder.button(text="🧾  Инвойс чеки", callback_data="menu:invoice")
-    builder.button(text="👛  Кошельки", callback_data="menu:wallets")
+    _add(builder, "🛠  Сборка", callback_data="menu:build")
+    _add(builder, "🧩  Склейка", callback_data="menu:merge")
+    _add(builder, "📊  Логи", callback_data="menu:logs")
+    _add(builder, "📁  Мои сборки", callback_data="menu:builds")
+    _add(builder, "🧾  Инвойс чеки", callback_data="menu:invoice")
+    _add(builder, "👛  Кошельки", callback_data="menu:wallets")
 
     if is_admin:
-        builder.button(text="🎨  Брендинг", callback_data="menu:brand")
+        _add(builder, "🎨  Брендинг", callback_data="menu:brand")
         badge = f"👥  Доступ · {pending}" if pending else "👥  Доступ"
-        builder.button(text=badge, callback_data="menu:access")
-        builder.button(text="🛡  Юзеры", callback_data="menu:users")
+        _add(builder, badge, callback_data="menu:access")
+        _add(builder, "🛡  Юзеры", callback_data="menu:users")
 
     builder.adjust(2, 2, 2, 2)
     return builder.as_markup()
@@ -43,33 +82,33 @@ def main_menu(is_admin: bool = False, pending: int = 0) -> InlineKeyboardMarkup:
 
 def back_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=BACK, callback_data="menu:main")]]
+        inline_keyboard=[[_row(BACK, callback_data="menu:main")]]
     )
 
 
 def cancel_only() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=CANCEL, callback_data="menu:main")]]
+        inline_keyboard=[[_row(CANCEL, callback_data="menu:main")]]
     )
 
 
 def branding_menu(has_avatar: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text="✏️  Имя", callback_data="brand:name")
-    builder.button(text="📝  Описание", callback_data="brand:bio")
-    builder.button(text="🖼  Фото на старте", callback_data="brand:avatar")
+    _add(builder, "✏️  Имя", callback_data="brand:name")
+    _add(builder, "📝  Описание", callback_data="brand:bio")
+    _add(builder, "🖼  Фото на старте", callback_data="brand:avatar")
     if has_avatar:
-        builder.button(text="🗑  Убрать фото", callback_data="brand:reset")
-    builder.button(text=BACK, callback_data="menu:main")
+        _add(builder, "🗑  Убрать фото", "danger", callback_data="brand:reset")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(2, 1, 1)
     return builder.as_markup()
 
 
 def build_menu() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text="⚡️  Новая сборка", callback_data="build:new")
-    builder.button(text="📁  Мои сборки", callback_data="menu:builds")
-    builder.button(text=BACK, callback_data="menu:main")
+    _add(builder, "⚡️  Новая сборка", "primary", callback_data="build:new")
+    _add(builder, "📁  Мои сборки", callback_data="menu:builds")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(2, 1)
     return builder.as_markup()
 
@@ -77,17 +116,17 @@ def build_menu() -> InlineKeyboardMarkup:
 def build_confirm() -> InlineKeyboardMarkup:
     """The "endpoint is dead" fork: ship anyway, re-check, or back out."""
     builder = InlineKeyboardBuilder()
-    builder.button(text="✅  Всё равно собрать", callback_data="build:force")
-    builder.button(text="🔄  Проверить снова", callback_data="build:recheck")
-    builder.button(text=CANCEL, callback_data="menu:main")
+    _add(builder, "✅  Всё равно собрать", "primary", callback_data="build:force")
+    _add(builder, "🔄  Проверить снова", callback_data="build:recheck")
+    _add(builder, CANCEL, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
 
 def merge_menu() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text="📎  Прислать файл", callback_data="merge:start")
-    builder.button(text=BACK, callback_data="menu:main")
+    _add(builder, "📎  Прислать файл", "primary", callback_data="merge:start")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -95,11 +134,12 @@ def merge_menu() -> InlineKeyboardMarkup:
 def build_picker(builds) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for row in builds:
-        builder.button(
-            text=f"📦 {row['name']} · {row['runs']} 🚀",
+        _add(
+            builder,
+            f"📦 {row['name']} · {row['runs']} 🚀",
             callback_data=f"merge:pick:{row['id']}",
         )
-    builder.button(text=CANCEL, callback_data="menu:main")
+    _add(builder, CANCEL, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -107,19 +147,20 @@ def build_picker(builds) -> InlineKeyboardMarkup:
 def build_list(builds) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for row in builds:
-        builder.button(
-            text=f"⬇️  {row['name']}",
+        _add(
+            builder,
+            f"⬇️  {row['name']}",
             callback_data=f"build:get:{row['id']}",
         )
-    builder.button(text=BACK, callback_data="menu:main")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
 
 def icon_prompt() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text="⏭  Без иконки", callback_data="build:skipicon")
-    builder.button(text=CANCEL, callback_data="menu:main")
+    _add(builder, "⏭  Без иконки", callback_data="build:skipicon")
+    _add(builder, CANCEL, callback_data="menu:main")
     builder.adjust(2)
     return builder.as_markup()
 
@@ -129,16 +170,18 @@ def logs_menu(entries: list[dict]) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for entry in entries:
         label = entry.get("host") or str(entry["id"])
-        builder.button(
-            text=f"🗜  Данные · {label[:24]} · {entry.get('size', '—')}",
+        _add(
+            builder,
+            f"🗜  Данные · {label[:24]} · {entry.get('size', '—')}",
             callback_data=f"log:zip:{entry['id']}",
         )
         if entry.get("has_txt"):
-            builder.button(
-                text=f"📄  Текст · {label[:24]}",
+            _add(
+                builder,
+                f"📄  Текст · {label[:24]}",
                 callback_data=f"log:txt:{entry['id']}",
             )
-    builder.button(text=BACK, callback_data="menu:main")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -149,7 +192,7 @@ def logs_menu(entries: list[dict]) -> InlineKeyboardMarkup:
 def request_access() -> InlineKeyboardMarkup:
     """The only door a stranger gets: one button, nothing else to press."""
     builder = InlineKeyboardBuilder()
-    builder.button(text="📨 Подать заявку", callback_data="access:request")
+    _add(builder, "📨 Подать заявку", "primary", callback_data="access:request")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -157,9 +200,14 @@ def request_access() -> InlineKeyboardMarkup:
 def decision(user_id: int, decided: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if not decided:
-        builder.button(text="✅ Принять", callback_data=f"access:approve:{user_id}")
-        builder.button(text="🤝 Под проценты", callback_data=f"access:percent:{user_id}")
-        builder.button(text="⛔ Отклонить", callback_data=f"access:reject:{user_id}")
+        _add(builder, "✅ Принять", "success", callback_data=f"access:approve:{user_id}")
+        _add(
+            builder,
+            "🤝 Под проценты",
+            "primary",
+            callback_data=f"access:percent:{user_id}",
+        )
+        _add(builder, "⛔ Отклонить", "danger", callback_data=f"access:reject:{user_id}")
         builder.adjust(2, 1)
     return builder.as_markup()
 
@@ -167,7 +215,7 @@ def decision(user_id: int, decided: bool = False) -> InlineKeyboardMarkup:
 def percent_take(log_id: int) -> InlineKeyboardMarkup:
     """The take button that rides under a percent log card."""
     builder = InlineKeyboardBuilder()
-    builder.button(text="✅ Принять", callback_data=f"plog:take:{log_id}")
+    _add(builder, "✅ Принять", "success", callback_data=f"plog:take:{log_id}")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -181,8 +229,9 @@ def access_menu(rows, page: int = 1, pages: int = 1) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for row in rows:
         who = row["full_name"] or row["username"] or str(row["user_id"])
-        builder.button(
-            text=f"📨  {who[:26]}",
+        _add(
+            builder,
+            f"📨  {who[:26]}",
             callback_data=f"access:card:{row['user_id']}",
         )
 
@@ -190,12 +239,12 @@ def access_menu(rows, page: int = 1, pages: int = 1) -> InlineKeyboardMarkup:
     # list pages the same way the user panel does.
     if pages > 1:
         if page > 1:
-            builder.button(text="◀️", callback_data=f"access:page:{page - 1}")
-        builder.button(text=f"{page}/{pages}", callback_data="access:noop")
+            _add(builder, "◀️", callback_data=f"access:page:{page - 1}")
+        _add(builder, f"{page}/{pages}", callback_data="access:noop")
         if page < pages:
-            builder.button(text="▶️", callback_data=f"access:page:{page + 1}")
+            _add(builder, "▶️", callback_data=f"access:page:{page + 1}")
 
-    builder.button(text=BACK, callback_data="menu:main")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -219,19 +268,20 @@ def user_list(rows, page: int, pages: int) -> InlineKeyboardMarkup:
     for row in rows:
         icon = USER_ICONS.get(row["status"], "👤")
         who = row["full_name"] or row["username"] or str(row["user_id"])
-        builder.button(
-            text=f"{icon}  {who[:26]}",
+        _add(
+            builder,
+            f"{icon}  {who[:26]}",
             callback_data=f"users:card:{row['user_id']}",
         )
 
     if pages > 1:
         if page > 1:
-            builder.button(text="◀️", callback_data=f"users:page:{page - 1}")
-        builder.button(text=f"{page}/{pages}", callback_data="users:noop")
+            _add(builder, "◀️", callback_data=f"users:page:{page - 1}")
+        _add(builder, f"{page}/{pages}", callback_data="users:noop")
         if page < pages:
-            builder.button(text="▶️", callback_data=f"users:page:{page + 1}")
+            _add(builder, "▶️", callback_data=f"users:page:{page + 1}")
 
-    builder.button(text=BACK, callback_data="menu:main")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -239,13 +289,13 @@ def user_list(rows, page: int, pages: int) -> InlineKeyboardMarkup:
 def user_card(user_id: int, status: str, page: int = 1) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if status == "banned":
-        builder.button(text="✅  Разбанить", callback_data=f"users:unban:{user_id}")
+        _add(builder, "✅  Разбанить", "success", callback_data=f"users:unban:{user_id}")
     else:
         if status != "none":
-            builder.button(text="👋  Кикнуть", callback_data=f"users:kick:{user_id}")
-        builder.button(text="⛔  Забанить", callback_data=f"users:ban:{user_id}")
-    builder.button(text="⬅️  К юзерам", callback_data=f"users:page:{page}")
-    builder.button(text=BACK, callback_data="menu:main")
+            _add(builder, "👋  Кикнуть", "danger", callback_data=f"users:kick:{user_id}")
+        _add(builder, "⛔  Забанить", "danger", callback_data=f"users:ban:{user_id}")
+    _add(builder, "⬅️  К юзерам", callback_data=f"users:page:{page}")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(2, 1, 1)
     return builder.as_markup()
 
@@ -265,10 +315,10 @@ def wallets_menu(
     if not percent:
         for key, title in NETWORK_TITLES:
             mark = "✅" if saved.get(key) else "➕"
-            builder.button(text=f"{mark}  {title}", callback_data=f"wal:pick:{key}")
+            _add(builder, f"{mark}  {title}", callback_data=f"wal:pick:{key}")
     if returning:
-        builder.button(text="🧾  Вернуться к чеку", callback_data="inv:resume")
-    builder.button(text=BACK, callback_data="menu:main")
+        _add(builder, "🧾  Вернуться к чеку", callback_data="inv:resume")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -276,18 +326,18 @@ def wallets_menu(
 def wallet_edit(network: str, has_saved: bool) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if has_saved:
-        builder.button(text="🗑  Удалить", callback_data=f"wal:del:{network}")
-    builder.button(text="⬅️  К кошелькам", callback_data="wal:list")
+        _add(builder, "🗑  Удалить", "danger", callback_data=f"wal:del:{network}")
+    _add(builder, "⬅️  К кошелькам", callback_data="wal:list")
     builder.adjust(1)
     return builder.as_markup()
 
 
 def invoice_menu(has_items: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text="➕  Новый инвойс", callback_data="inv:new")
+    _add(builder, "➕  Новый инвойс", "primary", callback_data="inv:new")
     if has_items:
-        builder.button(text="🔄  Обновить", callback_data="menu:invoice")
-    builder.button(text=BACK, callback_data="menu:main")
+        _add(builder, "🔄  Обновить", callback_data="menu:invoice")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -296,8 +346,8 @@ def invoice_step(skip: str | None = None) -> InlineKeyboardMarkup:
     """One wizard screen: optional skip for the field, then a way out."""
     builder = InlineKeyboardBuilder()
     if skip:
-        builder.button(text="⏭  Пропустить", callback_data=f"inv:skip:{skip}")
-    builder.button(text=CANCEL, callback_data="inv:cancel")
+        _add(builder, "⏭  Пропустить", "primary", callback_data=f"inv:skip:{skip}")
+    _add(builder, CANCEL, callback_data="inv:cancel")
     builder.adjust(2)
     return builder.as_markup()
 
@@ -305,8 +355,8 @@ def invoice_step(skip: str | None = None) -> InlineKeyboardMarkup:
 def invoice_networks() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for key, title in NETWORK_TITLES:
-        builder.button(text=title, callback_data=f"inv:net:{key}")
-    builder.button(text=CANCEL, callback_data="inv:cancel")
+        _add(builder, title, callback_data=f"inv:net:{key}")
+    _add(builder, CANCEL, callback_data="inv:cancel")
     builder.adjust(2, 2, 2, 1)
     return builder.as_markup()
 
@@ -320,25 +370,28 @@ def invoice_wallet(network: str, saved: str = "") -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if saved:
         tail = saved[-6:] if len(saved) > 6 else saved
-        builder.button(
-            text=f"✅  Мой адрес · …{tail}", callback_data="inv:use"
+        _add(
+            builder,
+            f"✅  Мой адрес · …{tail}",
+            "success",
+            callback_data="inv:use",
         )
-    builder.button(text="👛  Мои кошельки", callback_data="menu:wallets")
-    builder.button(text=CANCEL, callback_data="inv:cancel")
+    _add(builder, "👛  Мои кошельки", callback_data="menu:wallets")
+    _add(builder, CANCEL, callback_data="inv:cancel")
     builder.adjust(1)
     return builder.as_markup()
 
 
 def invoice_cancel() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text=CANCEL, callback_data="inv:cancel")
+    _add(builder, CANCEL, callback_data="inv:cancel")
     builder.adjust(1)
     return builder.as_markup()
 
 
 def invoice_confirm() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text="✅  Создать чек", callback_data="inv:go")
-    builder.button(text=CANCEL, callback_data="inv:cancel")
+    _add(builder, "✅  Создать чек", "success", callback_data="inv:go")
+    _add(builder, CANCEL, callback_data="inv:cancel")
     builder.adjust(1)
     return builder.as_markup()
