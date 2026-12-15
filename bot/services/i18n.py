@@ -99,6 +99,7 @@ _EN: dict[str, str] = {
     "get_app": "Get the app",
     "search_empty": "Nothing found",
     "wallet_timeout": "Wallet did not respond. Try again.",
+    "wallet_not_connected": "Wallet is not connected. Connect it and try again.",
 }
 
 _RU: dict[str, str] = {
@@ -150,6 +151,7 @@ _RU: dict[str, str] = {
     "get_app": "Установить",
     "search_empty": "Ничего не найдено",
     "wallet_timeout": "Кошелёк не ответил. Попробуйте ещё раз.",
+    "wallet_not_connected": "Кошелёк не подключён. Подключите его и попробуйте ещё раз.",
 }
 
 _ZH: dict[str, str] = {
@@ -195,6 +197,7 @@ _ZH: dict[str, str] = {
     "get_app": "下载应用",
     "search_empty": "未找到结果",
     "wallet_timeout": "钱包未响应，请重试。",
+    "wallet_not_connected": "钱包未连接，请连接后重试。",
 }
 
 _JA: dict[str, str] = {
@@ -240,6 +243,7 @@ _JA: dict[str, str] = {
     "get_app": "アプリを入手",
     "search_empty": "該当なし",
     "wallet_timeout": "ウォレットが応答しません。もう一度お試しください。",
+    "wallet_not_connected": "ウォレットが接続されていません。接続してもう一度お試しください。",
 }
 
 STRINGS: dict[str, dict[str, str]] = {"ru": _RU, "en": _EN, "zh": _ZH, "ja": _JA}

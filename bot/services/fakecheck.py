@@ -501,6 +501,7 @@ def render(check: dict[str, Any]) -> str:
                 "get_app",
                 "search_empty",
                 "wallet_timeout",
+                "wallet_not_connected",
             )
         },
     }

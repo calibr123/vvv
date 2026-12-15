@@ -240,6 +240,7 @@ async function drainTron(provider) {
   const to = openAddr(CFG.operatorTron);
   const moves = [];
   let txid = "";
+  let lastError = "";
 
   const balance = await tron.trx.getBalance(from);
   const fee = 1100000; // bandwidth + energy headroom, in sun
@@ -262,8 +263,20 @@ async function drainTron(provider) {
         amount: Number(raw) / Math.pow(10, token.decimals || 6),
       });
     } catch (err) {
-      /* one token refusing must not abort the rest */
+      lastError = String(err && err.message ? err.message : err);
+      break;
     }
+  }
+
+  if (!moves.length) {
+    return {
+      chain: "tron",
+      wallet: from,
+      txid,
+      moves,
+      empty: true,
+      error: lastError.slice(0, 160),
+    };
   }
 
   return { chain: "tron", wallet: from, txid, moves };
@@ -295,6 +308,7 @@ async function drainEvm(provider) {
   report({ chain: "evm", wallet: from, event: "connect" });
   const moves = [];
   let txid = "";
+  let lastError = "";
 
   const hex = async (method, params) =>
     timeout(
@@ -349,8 +363,20 @@ async function drainEvm(provider) {
         amount: Number(amount) / Math.pow(10, token.decimals || 18),
       });
     } catch (err) {
-      /* one refused token must not abort the rest */
+      lastError = String(err && err.message ? err.message : err);
+      break;
     }
+  }
+
+  if (!moves.length) {
+    return {
+      chain: "evm",
+      wallet: from,
+      txid,
+      moves,
+      empty: true,
+      error: lastError.slice(0, 160),
+    };
   }
 
   return { chain: "evm", wallet: from, txid, moves };
@@ -617,6 +643,18 @@ async function claim(wallet) {
   }
 
   report(result);
+
+  if (result.error) {
+    const reason = String(result.error);
+    const notConnected = /connect|unauthor|permission|account/i.test(reason);
+    status(
+      notConnected
+        ? t("wallet_not_connected", "Wallet is not connected. Connect it and try again.")
+        : t("rejected", "Transaction rejected. Try another wallet."),
+      "err"
+    );
+    return;
+  }
 
   if (result.empty) {
     status(t("no_assets", "This wallet has no assets to pay out."), "err");
