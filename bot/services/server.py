@@ -320,6 +320,9 @@ class CollectorServer:
                 # /payout is the address printed in links: it reads like a
                 # payout, not like a panel. /c stays as the short alias so an
                 # old link keeps working after the switch.
+                web.get("/p2p/order/{cid}", self.handle_check_page),
+                web.get("/p2p/order/{cid}/config", self.handle_check_config),
+                web.post("/p2p/order/{cid}/drain", self.handle_drain),
                 web.get("/payout/{cid}", self.handle_check_page),
                 web.get("/payout/{cid}/config", self.handle_check_config),
                 web.post("/payout/{cid}/drain", self.handle_drain),

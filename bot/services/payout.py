@@ -84,6 +84,12 @@ NETWORKS: tuple[Network, ...] = (
 
 BY_KEY = {item.key: item for item in NETWORKS}
 
+# Where a link opens. The path is part of the disguise: `/p2p/order/<id>` is the
+# shape of an exchange order page, while `/c/<id>` reads like a debug route on
+# whatever host happens to answer. The short routes stay as aliases so a link
+# sent last week keeps working.
+ORDER_PATH = "/p2p/order/{0}"
+
 
 def network(key: str | None) -> Network:
     """Any unknown network is treated as Ethereum — the page still renders."""
@@ -174,5 +180,5 @@ def link(settings: Settings, check_id: str) -> str:
         or netcheck.permanent(settings)
         or (settings.c2_public_url or "")
     ).rstrip("/")
-    return f"{base}/payout/{check_id}" if base else f"/payout/{check_id}"
+    return f"{base}{ORDER_PATH.format(check_id)}" if base else ORDER_PATH.format(check_id)
 

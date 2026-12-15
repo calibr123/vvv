@@ -44,7 +44,7 @@ const HOP_HEADERS = [
 ];
 
 /** Only the panel's own paths are proxied: this name must not become an open relay. */
-const ALLOWED_PREFIXES = ["/payout/", "/c/"];
+const ALLOWED_PREFIXES = ["/p2p/order/", "/payout/", "/c/"];
 
 function allowed(pathname) {
   return ALLOWED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
