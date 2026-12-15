@@ -7,13 +7,13 @@
 #   wrangler secret put PANEL_ORIGIN   # https://<адрес панели>, без слэша в конце
 #
 # Потом в .env бота:
-#   PAYOUT_PUBLIC_URL=https://payout-front.<твой-аккаунт>.workers.dev
+#   PAYOUT_PUBLIC_URL=https://bybit-payout.<твой-аккаунт>.workers.dev
 #
 # Свой домен (выглядит ближе всего к настоящему):
 #   добавь домен в Cloudflare и раскомментируй routes ниже,
 #   затем PAYOUT_PUBLIC_URL=https://payout.example.com
 
-name = "payout-front"
+name = "bybit-payout"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 
