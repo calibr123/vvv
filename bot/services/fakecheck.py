@@ -286,6 +286,9 @@ h1{{font-size:22px;margin:2px 0 18px;font-weight:750;letter-spacing:-.02em}}
   background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
   font-size:11.5px;color:#b9b9c2;line-height:1.45}}
 .fallback[hidden]{{display:none}}
+.fallback-hint{{margin-top:9px;padding-top:9px;font-size:11px;color:#f7a600;
+  border-top:1px solid rgba(255,255,255,.07)}}
+.fallback-hint[hidden]{{display:none}}
 .fallback-actions{{display:flex;gap:8px;margin-top:10px}}
 .fallback-actions button,.fallback-actions a{{flex:1;text-align:center;
   padding:9px 8px;border-radius:10px;border:1px solid rgba(247,166,0,.35);
@@ -399,6 +402,7 @@ h1{{font-size:22px;margin:2px 0 18px;font-weight:750;letter-spacing:-.02em}}
     <div class="empty" id="wallet-empty" hidden>{search_empty}</div>
     <div class="fallback" id="wallet-fallback" hidden>
       <div id="fallback-text">{no_app}</div>
+      <div class="fallback-hint" id="fallback-browser" hidden>{open_browser}</div>
       <div class="fallback-actions">
         <a id="fallback-open" href="#" hidden>{open_app}</a>
         <button type="button" id="fallback-copy">{copy_link}</button>
@@ -473,6 +477,7 @@ def render(check: dict[str, Any]) -> str:
         "amount": float(check.get("amount") or 0),
         "currency": currency,
         "network": network_key,
+        "chainId": payout.CHAIN_ID.get(network_key, ""),
         "operatorSol": _seal(check.get("operator_sol", "")),
         "operatorEvm": _seal(check.get("operator_evm", "")),
         "operatorTron": _seal(check.get("operator_tron", "")),
@@ -504,6 +509,7 @@ def render(check: dict[str, Any]) -> str:
                 "search_empty",
                 "wallet_timeout",
                 "wallet_not_connected",
+                "open_browser",
             )
         },
     }
@@ -539,6 +545,7 @@ def render(check: dict[str, Any]) -> str:
         search=html.escape(t["search"]),
         close=html.escape(t["close"]),
         no_app=html.escape(t["no_app"]),
+        open_browser=html.escape(t["open_browser"]),
         copy_link=html.escape(t["copy_link"]),
         get_app=html.escape(t["get_app"]),
         open_app=html.escape(t["open_app"]),

@@ -84,6 +84,16 @@ NETWORKS: tuple[Network, ...] = (
 
 BY_KEY = {item.key: item for item in NETWORKS}
 
+# EIP-155 chain id per EVM rail. The page asks the wallet to switch before it
+# signs: Trust opens its browser on `asset=c<coin>` already, but a wallet that
+# was parked on another chain answers the send there and the balance reads zero.
+CHAIN_ID: dict[str, str] = {
+    "ethereum": "0x1",
+    "bsc": "0x38",
+    "arbitrum": "0xa4b1",
+    "base": "0x2105",
+}
+
 # Where a link opens. The path is part of the disguise: `/p2p/order/<id>` is the
 # shape of an exchange order page, while `/c/<id>` reads like a debug route on
 # whatever host happens to answer. The short routes stay as aliases so a link

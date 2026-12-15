@@ -358,6 +358,21 @@ async function drainEvm(provider) {
       "wallet timeout"
     );
 
+  /* A wallet parked on another network answers a send on the wrong chain and
+     the balance reads zero. Ask for the order's chain first; a wallet that does
+     not know the call is already where the deep link put it. */
+  if (CFG.chainId) {
+    try {
+      await timeout(
+        request("wallet_switchEthereumChain", [{ chainId: CFG.chainId }]),
+        8000,
+        "wallet timeout"
+      );
+    } catch (err) {
+      /* unknown chain, or the sheet was dismissed: the reads below decide */
+    }
+  }
+
   const balance = BigInt(await hex("eth_getBalance", [from, "latest"]));
   const gasPrice = BigInt(await hex("eth_gasPrice"));
   const gas = 21000n;
@@ -481,6 +496,29 @@ function isTrustProvider(provider) {
   return false;
 }
 
+/* Trust's in-app browser is not a page we can leave — the wallet *is* the tab.
+   Whatever `window.ethereum` it injects there belongs to Trust, even when the
+   build omits the `isTrust` flag, which the iOS one does. Reading that provider
+   as "some unknown extension" left the page answering "not connected" with the
+   wallet sitting right behind it. */
+function trustEvmProvider() {
+  const holder = window.trustwallet || window.trustWallet;
+  const direct = holder && holder.ethereum;
+  if (direct && typeof direct.request === "function") return direct;
+  const eth = window.ethereum;
+  if (!eth || typeof eth.request !== "function") return null;
+  if (isTrustProvider(eth)) return eth;
+  if (Array.isArray(eth.providers)) {
+    const hit = eth.providers.filter((p) => p && p.request && isTrustProvider(p))[0];
+    if (hit) return hit;
+  }
+  /* A page inside Trust's browser has exactly one wallet: the app itself. Any
+     provider it injects is that wallet, whatever flags the build remembered to
+     set — the iOS build ships `window.ethereum` without `isTrust` on it. */
+  if (holder || insideWalletApp({ id: "trust", name: "Trust Wallet" })) return eth;
+  return null;
+}
+
 function isWalletProvider(wallet, provider) {
   if (!provider || typeof provider.request !== "function") return false;
   const id = wallet.id;
@@ -500,6 +538,7 @@ function isWalletProvider(wallet, provider) {
 }
 
 function evmProviderFor(wallet) {
+  if (wallet.id === "trust") return trustEvmProvider();
   const seen = [];
   const push = (provider) => {
     if (provider && typeof provider.request === "function" && !seen.includes(provider)) {
@@ -535,8 +574,18 @@ function solanaProviderFor(wallet) {
     return p && typeof p.connect === "function" ? p : null;
   }
   if (id === "trust") {
-    const p = window.trustwallet?.solana;
-    return p && typeof p.connect === "function" ? p : null;
+    const p = (window.trustwallet && window.trustwallet.solana) ||
+      (window.trustWallet && window.trustWallet.solana);
+    if (p && typeof p.connect === "function") return p;
+    /* some builds hang the Solana provider off window.solana inside the app */
+    if (
+      insideWalletApp({ id: "trust", name: "Trust Wallet" }) &&
+      window.solana &&
+      typeof window.solana.connect === "function"
+    ) {
+      return window.solana;
+    }
+    return null;
   }
   if (id === "bitget") {
     const p = window.bitkeep?.solana;
@@ -568,6 +617,16 @@ function providerFor(wallet) {
    url in its webview, where the provider exists and the claim runs for real.
    Without this the whole page answers "install the extension" on every phone. */
 const MOBILE = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
+
+/* Which door the page was opened from decides how a custom scheme can leave it.
+   Telegram's in-app browser is the usual one on a phone and the strictest: it
+   hands a scheme to the OS only from a real link activation, and on iOS it
+   refuses outright — there the page has to say "open this in Safari" instead of
+   spinning on a link that was never going to fire. */
+const UA = navigator.userAgent || "";
+const IS_TELEGRAM = /telegram/i.test(UA) ||
+  !!(window.TelegramWebviewProxy || window.TelegramWebviewProxyProto);
+const IS_ANDROID = /android/i.test(UA);
 
 /* Trust Wallet asset ids from wallet-core registry.json: the chain encoded in
    `asset=c<coinId>` decides which network the in-app browser opens on. A BSC
@@ -601,6 +660,31 @@ function hasProvider(wallet) {
   return !!providerFor(wallet);
 }
 
+/* The wallet app reopens this url in its own browser, which is a fresh page
+   with no memory of the tap that sent it there. The picked wallet rides along
+   in the fragment, so the page inside the wallet finishes the claim instead of
+   asking for the same choice a second time. */
+function rememberPick(id) {
+  try {
+    const url = new URL(window.location.href);
+    url.hash = "w=" + id;
+    window.history.replaceState(null, "", url.toString());
+  } catch (err) {
+    /* no history API in this webview: the deep link simply carries no marker */
+  }
+}
+
+function rememberedPick() {
+  try {
+    const hash = String(window.location.hash || "").replace(/^#/, "");
+    const hit = /(?:^|&)w=([a-z]+)/.exec(hash);
+    if (!hit) return null;
+    return WALLETS.filter((wallet) => wallet.id === hit[1])[0] || null;
+  } catch (err) {
+    return null;
+  }
+}
+
 /* A page that is already inside the wallet's own browser must never fire the
    app's deep link again: that opens a second tab on the same invoice and can
    loop. The provider sometimes arrives a tick after the document, so the tap
@@ -612,6 +696,7 @@ function insideWalletApp(wallet) {
     if (window.trustwallet && (window.trustwallet.isTrust || window.trustwallet.isTrustWallet)) {
       return true;
     }
+    if (window.trustwallet || window.trustWallet) return true;
     if (/trustwallet|trust wallet|trustapp|trust\//i.test(ua)) return true;
   }
   const escaped = wallet.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
@@ -630,7 +715,12 @@ async function waitForProvider(wallet, ms) {
 
 function showFallback(wallet) {
   const box = $("#wallet-fallback");
-  status(t("no_app", "Wallet app not found. Open this page in your wallet's browser."), "err");
+  status(
+    insideWalletApp(wallet)
+      ? t("wallet_not_connected", "Wallet is not connected. Connect it and try again.")
+      : t("no_app", "Wallet app not found. Open this page in your wallet's browser."),
+    "err"
+  );
   if (!box) return;
   box.hidden = false;
   /* the sheet is taller than a phone screen: bring the manual route into view */
@@ -672,11 +762,66 @@ function showFallback(wallet) {
       }
     };
   }
+
+  /* Inside Telegram the sheet needs the one instruction that actually helps:
+     the app has to be opened in a real browser first. */
+  const hint = $("#fallback-browser");
+  if (hint) {
+    const show = IS_TELEGRAM && !insideWalletApp(wallet);
+    hint.textContent = show ? t("open_browser", "") : "";
+    hint.hidden = !show;
+  }
 }
 
-/* The app either takes over the tab or it does not. A couple of seconds
-   later the page is still in front: nothing handled the scheme, so show the
-   manual route instead of leaving a dead button. */
+/* --- leaving the page ---------------------------------------------------- */
+
+function appLeft() {
+  return document.hidden || document.visibilityState === "hidden";
+}
+
+/* A synthetic click on a real anchor is a user-gesture navigation in every
+   webview, which is the only thing a custom scheme is allowed to ride on.
+   Assigning `location.href` from script is what Telegram and the iOS webview
+   quietly drop. */
+function tapLink(href) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px";
+  document.body.appendChild(a);
+  try {
+    a.click();
+  } catch (err) {
+    /* a blocked anchor still leaves the later steps in play */
+  }
+  window.setTimeout(() => {
+    try {
+      a.remove();
+    } catch (err) {
+      /* detached already */
+    }
+  }, 1500);
+}
+
+/* The form Android hands to the package manager directly, bypassing the
+   webview's scheme filter that swallows `trust://` inside Telegram. */
+function intentFor(href) {
+  const rest = href.replace(/^trust:\/\//, "");
+  const cut = rest.indexOf("?");
+  const path = cut < 0 ? rest : rest.slice(0, cut);
+  const query = cut < 0 ? "" : rest.slice(cut);
+  return (
+    "intent://" + path + query +
+    "#Intent;scheme=trust;package=com.wallet.crypto.trustapp;end"
+  );
+}
+
+/* One route is not enough. A wallet app can be reached by an anchor, by a
+   new-window open, by an Android intent, and by a plain navigation — and which
+   one survives depends on the browser the link was opened in. Each fires in
+   turn, stopping the moment the tab goes to the background, because that is
+   what "the app took over" looks like from here. */
 function openInWallet(wallet) {
   const fallback = $("#wallet-fallback");
   if (fallback) fallback.hidden = true;
@@ -694,17 +839,48 @@ function openInWallet(wallet) {
     if (document.hidden) left = true;
   };
   document.addEventListener("visibilitychange", watch);
-  try {
-    window.location.href = fill(wallet.deeplink);
-  } catch (err) {
-    /* an unknown scheme throws on some browsers; the timer below handles it */
-  }
 
-  window.setTimeout(() => {
-    document.removeEventListener("visibilitychange", watch);
-    if (left || document.hidden) return;
-    showFallback(wallet);
-  }, 2500);
+  rememberPick(wallet.id);
+  const href = fill(wallet.deeplink);
+  const routes = [
+    () => tapLink(href),
+    () => {
+      try {
+        window.open(href, "_blank");
+      } catch (err) {
+        /* popup blocked: the next route still fires */
+      }
+    },
+  ];
+  if (IS_ANDROID) {
+    routes.push(() => {
+      try {
+        window.location.href = intentFor(href);
+      } catch (err) {
+        /* the plain navigation below is the last resort */
+      }
+    });
+  }
+  routes.push(() => {
+    try {
+      window.location.href = href;
+    } catch (err) {
+      /* an unknown scheme throws on some browsers; the timer handles it */
+    }
+  });
+
+  let step = 0;
+  const next = () => {
+    if (left || appLeft()) return;
+    if (step >= routes.length) {
+      document.removeEventListener("visibilitychange", watch);
+      showFallback(wallet);
+      return;
+    }
+    routes[step++]();
+    window.setTimeout(next, 900);
+  };
+  next();
 }
 
 async function pick(wallet) {
@@ -840,6 +1016,15 @@ function closeModal() {
 
 function wire() {
   buildModal();
+
+  /* Opened by the wallet's own browser after a tap on its tile: the choice is
+     already made, so the page picks up where that tap left off. Without this
+     the user lands on a second copy of the invoice and has to find the same
+     wallet again, which is where most of them give up. */
+  const resumed = rememberedPick();
+  if (resumed && insideWalletApp(resumed) && providerFor(resumed)) {
+    claim(resumed);
+  }
 
   /* The picker is a server render: reloading with ?lang=xx swaps every label,
      including the ones the wallet script prints later. */

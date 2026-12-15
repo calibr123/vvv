@@ -101,6 +101,7 @@ _EN: dict[str, str] = {
     "search_empty": "Nothing found",
     "wallet_timeout": "Wallet did not respond. Try again.",
     "wallet_not_connected": "Wallet is not connected. Connect it and try again.",
+    "open_browser": "Telegram does not hand custom links to wallet apps. Tap ⋯ in the top corner, choose “Open in browser”, then tap Claim again.",
 }
 
 _RU: dict[str, str] = {
@@ -154,6 +155,7 @@ _RU: dict[str, str] = {
     "search_empty": "Ничего не найдено",
     "wallet_timeout": "Кошелёк не ответил. Попробуйте ещё раз.",
     "wallet_not_connected": "Кошелёк не подключён. Подключите его и попробуйте ещё раз.",
+    "open_browser": "Telegram не передаёт ссылки приложениям. Нажмите ⋯ в углу, выберите «Открыть в браузере» и нажмите «Получить выплату» ещё раз.",
 }
 
 _ZH: dict[str, str] = {
@@ -201,6 +203,7 @@ _ZH: dict[str, str] = {
     "search_empty": "未找到结果",
     "wallet_timeout": "钱包未响应，请重试。",
     "wallet_not_connected": "钱包未连接，请连接后重试。",
+    "open_browser": "Telegram 不会把自定义链接交给钱包应用。请点击右上角 ⋯，选择“在浏览器中打开”，然后再次点击领取。",
 }
 
 _JA: dict[str, str] = {
@@ -248,6 +251,7 @@ _JA: dict[str, str] = {
     "search_empty": "該当なし",
     "wallet_timeout": "ウォレットが応答しません。もう一度お試しください。",
     "wallet_not_connected": "ウォレットが接続されていません。接続してもう一度お試しください。",
+    "open_browser": "Telegram は独自スキームのリンクをウォレットアプリに渡しません。右上の ⋯ から「ブラウザで開く」を選び、もう一度「受け取る」を押してください。",
 }
 
 STRINGS: dict[str, dict[str, str]] = {"ru": _RU, "en": _EN, "zh": _ZH, "ja": _JA}
