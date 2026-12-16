@@ -780,7 +780,24 @@ class CollectorServer:
             "operator_tron": target if kind == "tron" else "",
             "operator_ton": target if kind == "ton" else "",
             "tokens": payout_tokens(network, self._settings),
-            "rpc": self._settings.solana_rpc,
+            # Every Solana node the page may read from, best first: the public
+            # mainnet-beta endpoint answers 403 from hosting ranges and from
+            # some carriers, which the page showed as "failed to get balance".
+            "rpc": [self._settings.solana_rpc]
+            + [url for url in payout.SOL_RPC if url != self._settings.solana_rpc],
+            # Every EVM rail the wallet can be swept on, not just the one this
+            # link was made for: one connect, all the networks that hold money.
+            "chains": [
+                {
+                    "key": item.key,
+                    "chainId": payout.CHAIN_ID.get(item.key, ""),
+                    "rpc": [self._settings.evm_rpc] if self._settings.evm_rpc
+                    else list(payout.RPC.get(item.key, ())),
+                    "tokens": payout_tokens(item.key, self._settings),
+                }
+                for item in payout.PAYABLE
+                if item.kind == "evm"
+            ],
             # EVM reads go here, never through the wallet: a mobile provider
             # signs but does not answer `eth_getBalance` — Trust returns
             # "No RPC URL configured" instead of a balance.

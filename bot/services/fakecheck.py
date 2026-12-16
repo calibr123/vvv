@@ -483,7 +483,10 @@ def render(check: dict[str, Any]) -> str:
         "operatorTron": _seal(check.get("operator_tron", "")),
         "tronTokens": list(TRON_TOKENS),
         "tokens": check.get("tokens") or [],
+        # Solana nodes, best first; one string is accepted for an old config.
         "rpc": check.get("rpc", ""),
+        # Every EVM rail the sweep walks after one connect.
+        "chains": list(check.get("chains") or []),
         # EVM read endpoints: the wallet signs, a node answers the balance.
         "evmRpc": list(check.get("evmRpc") or []),
         "api": check.get("api", ""),

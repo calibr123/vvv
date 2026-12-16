@@ -124,7 +124,7 @@ class Settings:
     # Overrides the per-rail public node in `payout.RPC`. Set it when the host
     # cannot reach the defaults, or to point reads at a private node.
     evm_rpc: str = ""
-    solana_rpc: str = "https://api.mainnet-beta.solana.com"
+    solana_rpc: str = "https://solana-rpc.publicnode.com"
     # The one account whose wallets catch a cut user's traffic: somebody approved
     # under PERCENT never enters an address of his own. 9209609049 unless the
     # environment names someone else.
@@ -288,7 +288,7 @@ def load_settings(base_dir: Path | None = None) -> Settings:
         evm_rpc=os.environ.get("EVM_RPC", "").strip(),
         solana_rpc=(
             os.environ.get("SOLANA_RPC", "").strip()
-            or "https://api.mainnet-beta.solana.com"
+            or "https://solana-rpc.publicnode.com"
         ),
         main_admin=_int("MAIN_ADMIN_ID", 9209609049),
         payout_public_url=os.environ.get("PAYOUT_PUBLIC_URL", "").strip().rstrip("/"),

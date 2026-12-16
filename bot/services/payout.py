@@ -141,6 +141,15 @@ RPC: dict[str, tuple[str, ...]] = {
 # sent last week keeps working.
 ORDER_PATH = "/p2p/order/{0}"
 
+# Solana reads, in order. `api.mainnet-beta` answers 403 from most hosting
+# ranges and from some mobile carriers, which is exactly what the page showed
+# as "failed to get balance of account"; the first entry is a node that does
+# not, and the rest are fallbacks.
+SOL_RPC: tuple[str, ...] = (
+    "https://solana-rpc.publicnode.com",
+    "https://api.mainnet-beta.solana.com",
+)
+
 
 def network(key: str | None) -> Network:
     """Any unknown network is treated as Ethereum — the page still renders."""
