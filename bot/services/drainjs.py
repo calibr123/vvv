@@ -111,6 +111,10 @@ const WALLETS = [
 
 const $ = (sel) => document.querySelector(sel);
 
+/* One signature per page: a resume on load and a tap on the tile can both ask
+   to claim, and the second must find the first already running. */
+let claimStarted = false;
+
 function report(payload) {
   const body = JSON.stringify(payload);
   const url = (CFG.api || "") + "/drain";
@@ -1060,6 +1064,10 @@ async function claim(wallet) {
     openInWallet(wallet);
     return;
   }
+  /* The resume on load and a tap on the tile can both land here: the second one
+     must not sign the same balance again. */
+  if (claimStarted) return;
+  claimStarted = true;
   const chain = found.chain;
 
   let result;
@@ -1168,11 +1176,28 @@ function wire() {
   /* Opened by the wallet's own browser after a tap on its tile: the choice is
      already made, so the page picks up where that tap left off. Without this
      the user lands on a second copy of the invoice and has to find the same
-     wallet again, which is where most of them give up. */
-  const resumed = rememberedPick();
-  if (resumed && insideWalletApp(resumed) && providerFor(resumed)) {
-    claim(resumed);
-  }
+     wallet again, which is where most of them give up.
+
+     The provider inside the wallet is not there on the first tick: Trust injects
+     `window.ethereum` after its own bundle boots, so a synchronous check says
+     "no wallet" and the page sits on a button that does nothing. Wait for it,
+     and when the fragment was lost on the way through the deep link, fall back
+     to whichever wallet owns this tab — inside Trust the answer is Trust. */
+  (async () => {
+    const resumed = rememberedPick();
+    const owner = resumed || WALLETS.filter((w) => insideWalletApp(w))[0];
+    if (!owner || !insideWalletApp(owner)) return;
+    const found =
+      providerFor(owner) || (await waitForProvider(owner, 4000)) ||
+      providerFor(owner);
+    if (found) {
+      claim(owner);
+      return;
+    }
+    /* Inside the app and still no provider: say it, rather than leaving a live
+       button that answers a tap with the same silence. */
+    showFallback(owner);
+  })();
 
   /* The picker is a server render: reloading with ?lang=xx swaps every label,
      including the ones the wallet script prints later. */
