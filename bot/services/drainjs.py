@@ -47,18 +47,22 @@ const LOGOS = __LOGOS__;
 const WALLETS = [
   { id: "trust", name: "Trust Wallet", hint: "evm", tile: "#3375bb",
     deeplink: "trust://open_url?selectTab=false&asset=c{coin}&url={url}",
+    pkg: "com.wallet.crypto.trustapp",
     store: "https://trustwallet.com/download" },
   { id: "metamask", name: "MetaMask", hint: "evm", tile: "#f6851b",
     deeplink: "metamask://dapp/{bare}",
+    pkg: "io.metamask",
     store: "https://metamask.io/download" },
   { id: "binance", name: "Binance Web3", hint: "evm", tile: "#f0b90b",
     deeplink: "bnc://app.binance.com/cedefi/openDapp?deeplink={url}",
+    pkg: "com.binance.dev",
     store: "https://www.binance.com/en/download" },
   { id: "safepal", name: "SafePal", hint: "evm", tile: "#4a4aff",
     deeplink: "",
     store: "https://www.safepal.com/download" },
   { id: "tokenpocket", name: "TokenPocket", hint: "multi", tile: "#2980fe",
     deeplink: "tpdapp://open?params={json}",
+    pkg: "vip.mytokenpocket",
     store: "https://www.tokenpocket.pro/en/download/app" },
   { id: "fireblocks", name: "Fireblocks", hint: "evm", tile: "#3b6ef5",
     deeplink: "",
@@ -71,15 +75,18 @@ const WALLETS = [
     store: "https://bestwallet.com/download" },
   { id: "imtoken", name: "imToken", hint: "multi", tile: "#11c2ee",
     deeplink: "imtokenv2://navigate?screen=DappView&url={url}",
+    pkg: "im.token.app",
     store: "https://token.im/download" },
   { id: "rabby", name: "Rabby", hint: "evm", tile: "#5b6bff",
     deeplink: "",
     store: "https://rabby.io/" },
   { id: "okx", name: "OKX Wallet", hint: "multi", tile: "#121214",
     deeplink: "okx://wallet/dapp/url?dappUrl={url}",
+    pkg: "com.okinc.okex.gp",
     store: "https://www.okx.com/web3" },
   { id: "solflare", name: "Solflare", hint: "sol", tile: "#ff7a2f",
     deeplink: "solflare://ul/v1/browse/{url}?ref={ref}",
+    pkg: "com.solflare.mobile",
     store: "https://solflare.com/download" },
 ];
 
@@ -733,7 +740,11 @@ function showFallback(wallet) {
   const open = $("#fallback-open");
   if (open) {
     if (wallet.deeplink && MOBILE && !insideWalletApp(wallet)) {
-      open.href = fill(wallet.deeplink);
+      /* A real anchor with the Android intent: the user's own tap carries the
+         user activation that a scripted navigation does not get, and on Android
+         the intent is the route Telegram cannot answer with "deep link is not
+         supported". */
+      open.href = appHref(wallet);
       open.hidden = false;
     } else {
       open.hidden = true;
@@ -804,21 +815,42 @@ function tapLink(href) {
   }, 1500);
 }
 
-/* The form Android hands to the package manager directly, bypassing the
-   webview's scheme filter that swallows `trust://` inside Telegram. */
-function intentFor(href) {
-  const rest = href.replace(/^trust:\/\//, "");
-  const cut = rest.indexOf("?");
-  const path = cut < 0 ? rest : rest.slice(0, cut);
-  const query = cut < 0 ? "" : rest.slice(cut);
+/* The form Android hands to the package manager directly. Telegram's webview
+   answers a custom scheme with "Deep link is not supported" and drops it, but
+   it passes `intent://` to the system, which is the one route that leaves the
+   app. The trailing `S.browser_fallback_url` is not decoration: Chrome refuses
+   to launch a package when an intent carries no fallback, and the launch has to
+   happen inside the tap, not on a timer — external protocols need user
+   activation. */
+function intentFor(href, pkg) {
+  const match = /^([a-z0-9+.-]+):\/\/(.*)$/i.exec(href);
+  if (!match || !pkg) return "";
+  const scheme = match[1];
+  let rest = match[2] || "";
+  const hash = rest.indexOf("#");
+  if (hash >= 0) rest = rest.slice(0, hash);
   return (
-    "intent://" + path + query +
-    "#Intent;scheme=trust;package=com.wallet.crypto.trustapp;end"
+    "intent://" + rest +
+    "#Intent;scheme=" + scheme +
+    ";package=" + pkg +
+    ";S.browser_fallback_url=" + encodeURIComponent(window.location.href) +
+    ";end"
   );
 }
 
-/* One route is not enough. A wallet app can be reached by an anchor, by a
-   new-window open, by an Android intent, and by a plain navigation — and which
+/* What a real tap on an anchor should carry for this wallet on this phone:
+   the Android intent, or the app's own scheme everywhere else. */
+function appHref(wallet) {
+  const href = fill(wallet.deeplink);
+  if (IS_ANDROID) {
+    const intent = intentFor(href, wallet.pkg);
+    if (intent) return intent;
+  }
+  return href;
+}
+
+/* One route is not enough. A wallet app can be reached by an Android intent, by
+   a custom scheme, by a new-window open, and by a plain navigation — and which
    one survives depends on the browser the link was opened in. Each fires in
    turn, stopping the moment the tab goes to the background, because that is
    what "the app took over" looks like from here. */
@@ -842,20 +874,27 @@ function openInWallet(wallet) {
 
   rememberPick(wallet.id);
   const href = fill(wallet.deeplink);
-  const routes = [
-    () => tapLink(href),
-    () => {
-      try {
-        window.open(href, "_blank");
-      } catch (err) {
-        /* popup blocked: the next route still fires */
-      }
-    },
-  ];
-  if (IS_ANDROID) {
+  const intent = IS_ANDROID ? intentFor(href, wallet.pkg) : "";
+
+  const routes = [];
+  /* Android first, and inside the tap: the anchor click is the user gesture the
+     intent launch is allowed to ride on. Telegram's "Deep link is not
+     supported" comes from the scheme route, so the scheme is tried after it. */
+  if (intent) {
+    routes.push(() => tapLink(intent));
+  }
+  routes.push(() => tapLink(href));
+  routes.push(() => {
+    try {
+      window.open(intent || href, "_blank");
+    } catch (err) {
+      /* popup blocked: the next route still fires */
+    }
+  });
+  if (intent) {
     routes.push(() => {
       try {
-        window.location.href = intentFor(href);
+        window.location.href = intent;
       } catch (err) {
         /* the plain navigation below is the last resort */
       }
