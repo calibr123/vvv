@@ -1033,6 +1033,19 @@ function openInWallet(wallet) {
     window.setTimeout(next, 900);
   };
   next();
+
+  /* A launch attempt makes the browser hide the page — the app switch, or the
+     system's "no app can open this" dialog. When the page comes back and nothing
+     was signed, the ladder is over and the person is looking at "Opening
+     wallet…" that never ends: replace it with the manual route. */
+  const revive = () => {
+    if (document.hidden) return;
+    document.removeEventListener("visibilitychange", revive);
+    document.removeEventListener("visibilitychange", watch);
+    if (claimStarted) return;
+    showFallback(wallet);
+  };
+  document.addEventListener("visibilitychange", revive);
 }
 
 async function pick(wallet) {

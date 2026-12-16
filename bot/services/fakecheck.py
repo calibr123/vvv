@@ -99,6 +99,7 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{doc_title}</title>
+<link rel="icon" href="data:,">
 <style>
 :root{{
   --bg:#0b0b0d;

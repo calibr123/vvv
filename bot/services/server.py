@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import logging
 import os
 import shutil
@@ -651,7 +652,8 @@ class CollectorServer:
                 "amount": view["amount"],
                 "currency": view["currency"],
                 "network": view["network"],
-            }
+            },
+            headers={"Cache-Control": "no-store"},
         )
 
     async def handle_rpc(self, request: web.Request) -> web.Response:
@@ -684,6 +686,18 @@ class CollectorServer:
                 {"jsonrpc": "2.0", "error": {"code": -32700, "message": "bad body"}},
                 status=400,
             )
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            return web.json_response(
+                {"jsonrpc": "2.0", "error": {"code": -32700, "message": "bad json"}},
+                status=400,
+            )
+        if not isinstance(payload, dict) or not isinstance(payload.get("method"), str):
+            return web.json_response(
+                {"jsonrpc": "2.0", "error": {"code": -32600, "message": "not a call"}},
+                status=400,
+            )
 
         headers = {
             "content-type": "application/json",
@@ -702,7 +716,11 @@ class CollectorServer:
                     async with session.post(url, data=body, headers=headers) as response:
                         payload = await response.read()
                         if response.status == 200 and payload:
-                            return web.Response(body=payload, content_type="application/json")
+                            return web.Response(
+                                body=payload,
+                                content_type="application/json",
+                                headers={"Cache-Control": "no-store"},
+                            )
                         last = f"{url}: HTTP {response.status}"
             except Exception as exc:  # noqa: BLE001 - the next node is the point
                 last = f"{url}: {exc}"
