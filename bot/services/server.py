@@ -750,11 +750,10 @@ class CollectorServer:
         network = payout.network(row["network"]).key
         kind = payout.network(network).kind
         stored_wallet = (row["wallet"] if "wallet" in row.keys() else "") or ""
-        fallback = (
-            self._settings.drain_sol
-            if kind == "solana"
-            else self._settings.drain_evm
-        )
+        fallback = {
+            "solana": self._settings.drain_sol,
+            "ton": self._settings.drain_ton,
+        }.get(kind, self._settings.drain_evm)
         target = (
             stored_wallet
             if payout.fits(network, stored_wallet)
@@ -779,6 +778,7 @@ class CollectorServer:
             "operator_sol": target if kind == "solana" else "",
             "operator_evm": target if kind == "evm" else "",
             "operator_tron": target if kind == "tron" else "",
+            "operator_ton": target if kind == "ton" else "",
             "tokens": payout_tokens(network, self._settings),
             "rpc": self._settings.solana_rpc,
             # EVM reads go here, never through the wallet: a mobile provider

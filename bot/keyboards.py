@@ -29,6 +29,11 @@ NETWORK_TITLES = (
     ("base", "Base"),
 )
 
+# The wallets screen lists every rail a person can keep a receive address for,
+# including the ones a payout link is not built on yet: an address saved now is
+# the one a link picks up the moment that rail goes live.
+WALLET_TITLES = NETWORK_TITLES + (("ton", "TON"),)
+
 
 def _add(
     builder: InlineKeyboardBuilder,
@@ -313,7 +318,7 @@ def wallets_menu(
     """
     builder = InlineKeyboardBuilder()
     if not percent:
-        for key, title in NETWORK_TITLES:
+        for key, title in WALLET_TITLES:
             mark = "✅" if saved.get(key) else "➕"
             _add(builder, f"{mark}  {title}", callback_data=f"wal:pick:{key}")
     if returning:

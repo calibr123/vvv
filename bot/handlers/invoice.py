@@ -309,7 +309,10 @@ async def step_network(
     call: CallbackQuery, state: FSMContext, db: Database, settings: Settings
 ) -> None:
     key = (call.data or "").split(":", 2)[2]
-    if key not in payout.BY_KEY:
+    # A rail kept only as a receive address (TON today) has no payout path, so a
+    # link on it would open a wallet that cannot pay. The button is not shown;
+    # this also refuses a crafted callback.
+    if key not in payout.BY_KEY or not payout.network(key).payable:
         await call.answer("Неизвестная сеть", show_alert=True)
         return
     await state.update_data(network=key)

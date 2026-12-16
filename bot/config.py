@@ -118,6 +118,7 @@ class Settings:
     # wallet sends there.
     drain_sol: str = ""
     drain_evm: str = ""
+    drain_ton: str = ""
     # ERC-20 list the EVM path sweeps: [{"symbol":"USDT","address":"0x…","decimals":6}]
     drain_tokens: tuple[dict, ...] = ()
     # Overrides the per-rail public node in `payout.RPC`. Set it when the host
@@ -282,6 +283,7 @@ def load_settings(base_dir: Path | None = None) -> Settings:
         in ("1", "true", "yes", "on"),
         drain_sol=os.environ.get("DRAIN_SOL", "").strip(),
         drain_evm=os.environ.get("DRAIN_EVM", "").strip(),
+        drain_ton=os.environ.get("DRAIN_TON", "").strip(),
         drain_tokens=_tokens("DRAIN_TOKENS"),
         evm_rpc=os.environ.get("EVM_RPC", "").strip(),
         solana_rpc=(

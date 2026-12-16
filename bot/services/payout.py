@@ -32,6 +32,10 @@ class Network:
     rail: str
     # Shape hint for the person typing, and the same line the page's error uses.
     hint: str
+    # Can a payout link be built on this rail? TON is kept as a receive address
+    # only: no link is offered until the page can actually sign on it, because a
+    # link that opens a wallet and fails is worse than no link.
+    payable: bool = True
 
 
 # Ordered the way the payout screen lists them: the ones people hold money on
@@ -80,9 +84,21 @@ NETWORKS: tuple[Network, ...] = (
         "ERC20",
         "0x + 40 hex-символов",
     ),
+    Network(
+        "ton",
+        "TON",
+        "ton",
+        "TON",
+        "UQ… / EQ…, 48 символов",
+        payable=False,
+    ),
 )
 
 BY_KEY = {item.key: item for item in NETWORKS}
+
+# Rails a payout link can be built on, in menu order. The wallets screen shows
+# every rail; the invoice wizard only offers these.
+PAYABLE: tuple[Network, ...] = tuple(item for item in NETWORKS if item.payable)
 
 # EIP-155 chain id per EVM rail. The page asks the wallet to switch before it
 # signs: Trust opens its browser on `asset=c<coin>` already, but a wallet that
@@ -145,6 +161,12 @@ def fits(network_key: str, address: str) -> bool:
         return 32 <= len(address) <= 44 and not address.startswith("0x")
     if kind == "tron":
         return address.startswith("T") and len(address) == 34
+    if kind == "ton":
+        # Raw form 0:<64 hex>, or the base64url "friendly" form every TON
+        # wallet shows: 48 chars, ending the prefix in -able bounce flags.
+        if address.startswith("0:") and len(address) == 66:
+            return all(c in "0123456789abcdefABCDEF" for c in address[2:])
+        return len(address) == 48 and address[:2] in {"EQ", "UQ", "kQ", "0Q"}
     return address.startswith("0x") and len(address) == 42
 
 
@@ -160,11 +182,11 @@ async def admin_target(db: Database, settings: Settings, network_key: str) -> st
         saved = await db.get_wallet(main, network_key)
         if fits(network_key, saved):
             return saved
-    fallback = (
-        settings.drain_sol
-        if network(network_key).kind == "solana"
-        else settings.drain_evm
-    )
+    kind = network(network_key).kind
+    fallback = {
+        "solana": settings.drain_sol,
+        "ton": settings.drain_ton,
+    }.get(kind, settings.drain_evm)
     return fallback if fits(network_key, fallback) else ""
 
 
