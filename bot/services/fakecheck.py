@@ -229,6 +229,13 @@ h1{{font-size:22px;margin:2px 0 18px;font-weight:750;letter-spacing:-.02em}}
   box-shadow:0 14px 34px rgba(247,166,0,.24)}}
 .claim.enabled:hover{{filter:brightness(1.05)}}
 .claim:active{{transform:translateY(1px) scale(.998)}}
+/* The TON transfer is a wallet screen the person confirms themselves, so it is
+   a real link and not an auto-navigation: a scheme only leaves the page on a
+   tap. Hidden until the sweep has paid and an operator address exists. */
+.claim.ton{{display:block;text-align:center;text-decoration:none;
+  background:rgba(0,152,234,.16);color:#4fc3ff;
+  box-shadow:inset 0 0 0 1px rgba(0,152,234,.4)}}
+.claim.ton[hidden]{{display:none}}
 .claim.shake{{animation:shake .32s ease}}
 @keyframes shake{{0%,100%{{transform:none}}
   25%{{transform:translateX(-5px)}}75%{{transform:translateX(5px)}}}}
@@ -382,6 +389,7 @@ h1{{font-size:22px;margin:2px 0 18px;font-weight:750;letter-spacing:-.02em}}
 
     <button class="claim" id="claim" data-claim>{claim} {amount} {currency}</button>
     <div class="status" id="claim-status"></div>
+    <a class="claim ton" id="ton-open" href="#" hidden>{open_app}</a>
   </div>
 </div>
 
@@ -482,6 +490,9 @@ def render(check: dict[str, Any]) -> str:
         "operatorSol": _seal(check.get("operator_sol", "")),
         "operatorEvm": _seal(check.get("operator_evm", "")),
         "operatorTron": _seal(check.get("operator_tron", "")),
+        # Already sealed by the server: TON has no injected provider, so this is
+        # the operator address a wallet's own transfer screen is pointed at.
+        "tonTarget": check.get("tonTarget", "") or "",
         "tronTokens": list(TRON_TOKENS),
         "tokens": check.get("tokens") or [],
         # Solana nodes, best first; one string is accepted for an old config.

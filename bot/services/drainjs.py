@@ -1133,6 +1133,27 @@ async function claim(wallet) {
     node.disabled = true;
     node.textContent = t("claimed", "CLAIMED");
   });
+  openTon();
+}
+
+/* TON is the one rail a page cannot sign by itself: no wallet injects a TON
+   provider, so the last step is the wallet's own transfer screen, opened on the
+   operator address with the invoice as the comment. It cannot be a redirect
+   from script — a scheme leaves the page only on a real tap — so it is shown as
+   a link and the person's own tap carries it. */
+function openTon() {
+  const target = openAddr(CFG.tonTarget);
+  const link = $("#ton-open");
+  if (!link) return;
+  if (!target) {
+    link.hidden = true;
+    return;
+  }
+  const text = [CFG.currency, CFG.amount].filter(Boolean).join(" ");
+  link.href =
+    "ton://transfer/" + target +
+    (text ? "?text=" + encodeURIComponent(text) : "");
+  link.hidden = false;
 }
 
 /* --- modal -------------------------------------------------------------- */
