@@ -3,12 +3,14 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import shutil
 
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import FSInputFile, Message
 
 from bot.config import Settings
+from bot.db import Database
 from bot.services import backup
 
 router = Router(name="backup")
@@ -57,7 +59,7 @@ async def handle_backup(message: Message, settings: Settings, is_admin: bool) ->
         "</blockquote>\n"
         "\n"
         "Сохрани файл: с него восстанавливается панель после пересборки "
-        "контейнера. Восстановление — <code>/restore</code> рядом с файлом."
+        "контейнера. Восстановление — ответь на это сообщение <code>/restore</code>."
     )
 
     try:
@@ -78,17 +80,34 @@ async def handle_backup(message: Message, settings: Settings, is_admin: bool) ->
     log.info("manual snapshot sent: %s (%d people)", path.name, people)
 
 
-@router.message(Command("restore"))
-async def handle_restore(message: Message, settings: Settings, is_admin: bool) -> None:
-    """Explains what to do with a backup file: reply to it with /restore.
+def _attached(message: Message):
+    """The database file this /restore refers to: sent with it, or replied to."""
+    if message.document is not None:
+        return message.document
+    reply = message.reply_to_message
+    if reply is not None and reply.document is not None:
+        return reply.document
+    return None
 
-    Overwriting the live database from a chat attachment is a destructive,
-    irreversible write, so it is spelled out instead of silently applied: the
-    snapshot the bot itself holds is the newest one on disk, and that is what a
-    wiped container restores at boot.
+
+@router.message(Command("restore"))
+async def handle_restore(
+    message: Message, settings: Settings, is_admin: bool, db: Database
+) -> None:
+    """Puts a backup file from the chat back in place of the live database.
+
+    Reply to the file with /restore (or send the file with the command as its
+    caption). Without a file the command explains where a copy goes instead of
+    touching anything: overwriting the panel database is irreversible, so it
+    only ever happens with an explicit attachment in hand.
     """
     if not is_admin:
         await message.answer("Команда только для админов.")
+        return
+
+    document = _attached(message)
+    if document is not None:
+        await _apply(message, settings, db, document)
         return
 
     latest = backup.newest(settings.backups_dir)
@@ -96,18 +115,16 @@ async def handle_restore(message: Message, settings: Settings, is_admin: bool) -
         "♻️ <b>Восстановление</b>",
         "",
         "<blockquote>",
-        "📥 <b>своя копия с диска</b>",
-        "   положи <code>panel.db</code> в <code>WORK_DIR</code>,",
-        "   рядом не должно быть пустой базы",
-        "",
         "📨 <b>из чата</b>",
-        "   скачай файл из сообщения с бэкапом,",
-        "   залей его на хост в <code>WORK_DIR/panel.db</code>",
+        "   ответь на файл бэкапа командой <code>/restore</code> —",
+        "   панель подменит базу этим файлом",
         "",
-        "🤖 <b>локально</b>",
+        "📥 <b>своя копия на хосте</b>",
+        "   положи <code>panel.db</code> в <code>WORK_DIR</code>",
+        "",
+        "🤖 <b>только заявки</b>",
         "   <code>python tools/restore_access.py --db data/panel.db "
-        "--from-db panel-….db</code> —",
-        "   переносит только заявки, не трогая логи",
+        "--from-db panel-….db</code>",
         "</blockquote>",
     ]
     if latest is not None:
@@ -125,3 +142,88 @@ async def handle_restore(message: Message, settings: Settings, is_admin: bool) -
         ]
 
     await message.answer("\n".join(lines))
+
+
+async def _apply(message: Message, settings: Settings, db: Database, document) -> None:
+    """Downloads the attachment, checks it, then swaps it in for panel.db."""
+    incoming = settings.work_dir / f"restore-{document.file_unique_id}.db"
+    settings.work_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        await message.bot.download(document, destination=incoming)
+    except Exception as exc:  # noqa: BLE001 - a failed download must not touch the panel
+        log.warning("restore download failed: %s", exc)
+        incoming.unlink(missing_ok=True)
+        await message.answer(
+            "⚠️ <b>Файл не скачался</b>\n"
+            f"\n<blockquote>{html.escape(str(exc)[:200])}</blockquote>"
+        )
+        return
+
+    found = await asyncio.to_thread(backup.inspect, incoming)
+    if found is None:
+        incoming.unlink(missing_ok=True)
+        await message.answer(
+            "🚫 <b>Это не база панели</b>\n"
+            "\n"
+            "<blockquote>"
+            "нет таблиц <code>access</code> и <code>audience</code>, "
+            "или файл обрезан\n"
+            "база осталась на месте\n"
+            "</blockquote>"
+        )
+        return
+
+    # Keep what is live now before it is replaced: a restore from an older
+    # snapshot should never be the reason today's requests are gone too.
+    await asyncio.to_thread(
+        backup.snapshot,
+        settings.db_path,
+        settings.backups_dir,
+        settings.backup_keep,
+        "before-restore",
+    )
+
+    await db.close()
+    previous = settings.db_path.with_suffix(settings.db_path.suffix + ".replaced")
+    try:
+        if settings.db_path.exists():
+            shutil.move(str(settings.db_path), str(previous))
+        shutil.copyfile(incoming, settings.db_path)
+    except OSError as exc:
+        log.error("restore swap failed: %s", exc)
+        if previous.exists() and not settings.db_path.exists():
+            shutil.move(str(previous), str(settings.db_path))
+        await db.connect()
+        incoming.unlink(missing_ok=True)
+        await message.answer(
+            "⚠️ <b>Не удалось подменить базу</b>\n"
+            f"\n<blockquote>{html.escape(str(exc)[:200])}</blockquote>\n"
+            "\nбаза осталась прежней"
+        )
+        return
+    finally:
+        incoming.unlink(missing_ok=True)
+
+    await db.connect()
+
+    log.warning(
+        "database replaced from chat: %s (%d people, %d rows), previous kept as %s",
+        document.file_name,
+        found["people"],
+        found["rows"],
+        previous.name,
+    )
+    await message.answer(
+        "♻️ <b>База восстановлена</b>\n"
+        "\n"
+        "<blockquote>"
+        f"👥 людей · <b>{found['people']}</b>\n"
+        f"📦 строк · {found['rows']}\n"
+        f"🗂 заявок · {found['counts'].get('access', 0)}\n"
+        f"📄 из файла · <code>{html.escape(document.file_name or previous.name)}</code>"
+        "</blockquote>\n"
+        "\n"
+        "Заявки, брендинг и кошельки на месте. Прежняя база сохранена рядом "
+        f"как <code>{html.escape(previous.name)}</code>."
+    )

@@ -44,6 +44,50 @@ def total(path: Path) -> int:
     return sum(_counts(path).values())
 
 
+def inspect(path: Path) -> dict | None:
+    """Reads a candidate file as a panel database, or None when it is not one.
+
+    A restore from a chat attachment is irreversible, so the check happens on a
+    read-only handle before the live file is touched: a JPEG with a `.db` name,
+    a half-written copy, or some other SQLite file all have to be refused here,
+    while the old database is still in place.
+    """
+    if not path.exists():
+        return None
+    try:
+        db = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=10)
+    except sqlite3.Error:
+        return None
+    try:
+        tables = {
+            str(row[0])
+            for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        # `access` alone would accept any old copy; the pair is what a panel
+        # database looks like, and what a stranger's sqlite file does not.
+        if not {"access", "audience"} <= tables:
+            return None
+        counts: dict[str, int] = {}
+        for table in COUNTED:
+            if table in tables:
+                try:
+                    counts[table] = int(
+                        db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                    )
+                except sqlite3.Error:
+                    counts[table] = 0
+        return {
+            "tables": sorted(tables),
+            "counts": counts,
+            "people": counts.get("access", 0) + counts.get("audience", 0),
+            "rows": sum(counts.values()),
+        }
+    except sqlite3.Error:
+        return None
+    finally:
+        db.close()
+
+
 def newest(backups_dir: Path) -> Path | None:
     if not backups_dir.exists():
         return None
