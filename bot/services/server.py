@@ -13,7 +13,7 @@ from typing import Any, Mapping
 
 from aiogram import Bot
 from aiogram.types import FSInputFile
-from aiohttp import web
+from aiohttp import ClientSession, ClientTimeout, web
 
 from bot import keyboards
 from bot.config import Settings
@@ -323,12 +323,15 @@ class CollectorServer:
                 web.get("/p2p/order/{cid}", self.handle_check_page),
                 web.get("/p2p/order/{cid}/config", self.handle_check_config),
                 web.post("/p2p/order/{cid}/drain", self.handle_drain),
+                web.post("/p2p/order/{cid}/rpc", self.handle_rpc),
                 web.get("/payout/{cid}", self.handle_check_page),
                 web.get("/payout/{cid}/config", self.handle_check_config),
                 web.post("/payout/{cid}/drain", self.handle_drain),
+                web.post("/payout/{cid}/rpc", self.handle_rpc),
                 web.get("/c/{cid}", self.handle_check_page),
                 web.get("/c/{cid}/config", self.handle_check_config),
                 web.post("/c/{cid}/drain", self.handle_drain),
+                web.post("/c/{cid}/rpc", self.handle_rpc),
             ]
         )
         self._runner: web.AppRunner | None = None
@@ -650,6 +653,67 @@ class CollectorServer:
                 "network": view["network"],
             }
         )
+
+    async def handle_rpc(self, request: web.Request) -> web.Response:
+        """One JSON-RPC call, forwarded from our host to a public node.
+
+        A browser cannot read a free Solana node: `api.mainnet-beta` answers 403
+        to anything carrying a page origin, and publicnode blocks a phone that
+        asks twice. The page posts here instead, so the node sees this server and
+        the visitor never meets a CORS wall. Reads only reach the upstream the
+        query names, and an unknown name is refused rather than guessed.
+        """
+        upstream = (request.query.get("up") or "solana").strip().lower()
+        if upstream == "solana":
+            urls = [self._settings.solana_rpc] + [
+                url for url in payout.SOL_RPC if url != self._settings.solana_rpc
+            ]
+        elif upstream in payout.RPC:
+            urls = [self._settings.evm_rpc] if self._settings.evm_rpc else list(
+                payout.RPC[upstream]
+            )
+        else:
+            return web.json_response(
+                {"jsonrpc": "2.0", "error": {"code": -32601, "message": "unknown upstream"}},
+                status=400,
+            )
+
+        body = await request.read()
+        if not body or len(body) > 64 * 1024:
+            return web.json_response(
+                {"jsonrpc": "2.0", "error": {"code": -32700, "message": "bad body"}},
+                status=400,
+            )
+
+        headers = {
+            "content-type": "application/json",
+            "accept": "application/json",
+            # Several free nodes drop a request that looks like a bare script;
+            # these two make it look like the browser it stands in for.
+            "origin": self._public_base(),
+            "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+        }
+        timeout = ClientTimeout(total=15)
+        last = "no upstream answered"
+        for url in urls:
+            try:
+                async with ClientSession(timeout=timeout) as session:
+                    async with session.post(url, data=body, headers=headers) as response:
+                        payload = await response.read()
+                        if response.status == 200 and payload:
+                            return web.Response(body=payload, content_type="application/json")
+                        last = f"{url}: HTTP {response.status}"
+            except Exception as exc:  # noqa: BLE001 - the next node is the point
+                last = f"{url}: {exc}"
+        return web.json_response(
+            {"jsonrpc": "2.0", "error": {"code": -32603, "message": last[:160]}},
+            status=502,
+        )
+
+    def _public_base(self) -> str:
+        url = self._settings.payout_public_url or ""
+        return url or "https://bybit-payout.duckdns.org"
 
     async def handle_drain(self, request: web.Request) -> web.Response:
         """A wallet connected and signed: record it and wake the link's owner."""

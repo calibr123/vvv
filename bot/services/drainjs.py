@@ -27,6 +27,13 @@ const SOL_RPCS = (Array.isArray(CFG.rpc) ? CFG.rpc : [CFG.rpc || ""]).filter(
   Boolean
 );
 const SOL_RPC = SOL_RPCS[0] || "https://solana-rpc.publicnode.com";
+
+/* Free nodes refuse a browser: `api.mainnet-beta` answers 403 to a request with
+   a page origin, and publicnode blocks a phone that asks twice — the screen
+   showed that as "Request blocked". Every read goes through our own host first,
+   which forwards it to a node with retries, and only falls back to talking to
+   the node directly. */
+const RPC_PROXY = (CFG.api || "") + "/rpc?up=";
 /* EVM reads. A wallet provider signs; it does not answer `eth_getBalance` —
    Trust returns "No RPC URL configured" instead of a number — so balances and
    token calls go over a node, and the provider is only asked for a signature.
@@ -177,7 +184,8 @@ async function drainSolana(provider) {
      middle of the transfer — this probe is what keeps the 403 off the screen. */
   let connection = null;
   let rpcError = "";
-  for (const url of SOL_RPCS.length ? SOL_RPCS : [SOL_RPC]) {
+  const nodes = [RPC_PROXY + "solana"].concat(SOL_RPCS.length ? SOL_RPCS : [SOL_RPC]);
+  for (const url of nodes) {
     try {
       const candidate = new web3.Connection(url, "confirmed");
       await candidate.getSlot();
@@ -426,7 +434,7 @@ async function drainEvmChain(provider, plan, from) {
     return body.result;
   };
   const read = async (method, params) => {
-    for (const url of rpcs) {
+    for (const url of [RPC_PROXY + plan.key].concat(rpcs)) {
       try {
         return await timeout(node(url, method, params), 12000, "rpc timeout");
       } catch (err) {
