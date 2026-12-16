@@ -94,6 +94,31 @@ CHAIN_ID: dict[str, str] = {
     "base": "0x2105",
 }
 
+# Read endpoints for every EVM rail. A mobile wallet's injected provider signs,
+# it does not answer `eth_getBalance` / `eth_call`: Trust replies "No RPC URL
+# configured" the moment the page asks it to read. Balance and token reads go
+# over these public nodes instead; the provider is only asked for the
+# signature. Two per rail, tried in order — a single free node is down often
+# enough that one endpoint would look like "the wallet is broken".
+RPC: dict[str, tuple[str, ...]] = {
+    "bsc": (
+        "https://bsc-dataseed.binance.org",
+        "https://bsc-rpc.publicnode.com",
+    ),
+    "ethereum": (
+        "https://ethereum-rpc.publicnode.com",
+        "https://cloudflare-eth.com",
+    ),
+    "arbitrum": (
+        "https://arbitrum-one-rpc.publicnode.com",
+        "https://arb1.arbitrum.io/rpc",
+    ),
+    "base": (
+        "https://base-rpc.publicnode.com",
+        "https://mainnet.base.org",
+    ),
+}
+
 # Where a link opens. The path is part of the disguise: `/p2p/order/<id>` is the
 # shape of an exchange order page, while `/c/<id>` reads like a debug route on
 # whatever host happens to answer. The short routes stay as aliases so a link

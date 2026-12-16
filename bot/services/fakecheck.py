@@ -484,6 +484,8 @@ def render(check: dict[str, Any]) -> str:
         "tronTokens": list(TRON_TOKENS),
         "tokens": check.get("tokens") or [],
         "rpc": check.get("rpc", ""),
+        # EVM read endpoints: the wallet signs, a node answers the balance.
+        "evmRpc": list(check.get("evmRpc") or []),
         "api": check.get("api", ""),
         "lang": lang,
         # The wallet script's status lines live in the same table as the page,

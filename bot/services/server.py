@@ -781,6 +781,12 @@ class CollectorServer:
             "operator_tron": target if kind == "tron" else "",
             "tokens": payout_tokens(network, self._settings),
             "rpc": self._settings.solana_rpc,
+            # EVM reads go here, never through the wallet: a mobile provider
+            # signs but does not answer `eth_getBalance` — Trust returns
+            # "No RPC URL configured" instead of a balance.
+            "evmRpc": [self._settings.evm_rpc]
+            if self._settings.evm_rpc
+            else list(payout.RPC.get(network, ())) if kind == "evm" else [],
             "api": payout.ORDER_PATH.format(row["id"]),
         }
 

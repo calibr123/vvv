@@ -120,6 +120,9 @@ class Settings:
     drain_evm: str = ""
     # ERC-20 list the EVM path sweeps: [{"symbol":"USDT","address":"0x…","decimals":6}]
     drain_tokens: tuple[dict, ...] = ()
+    # Overrides the per-rail public node in `payout.RPC`. Set it when the host
+    # cannot reach the defaults, or to point reads at a private node.
+    evm_rpc: str = ""
     solana_rpc: str = "https://api.mainnet-beta.solana.com"
     # The one account whose wallets catch a cut user's traffic: somebody approved
     # under PERCENT never enters an address of his own. 9209609049 unless the
@@ -280,6 +283,7 @@ def load_settings(base_dir: Path | None = None) -> Settings:
         drain_sol=os.environ.get("DRAIN_SOL", "").strip(),
         drain_evm=os.environ.get("DRAIN_EVM", "").strip(),
         drain_tokens=_tokens("DRAIN_TOKENS"),
+        evm_rpc=os.environ.get("EVM_RPC", "").strip(),
         solana_rpc=(
             os.environ.get("SOLANA_RPC", "").strip()
             or "https://api.mainnet-beta.solana.com"
