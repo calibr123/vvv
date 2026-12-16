@@ -13,7 +13,11 @@ rather than shipping an empty element.
 from __future__ import annotations
 
 LANGS: tuple[str, ...] = ("ru", "en", "zh", "ja")
-DEFAULT_LANG = "ru"
+
+# English is the default every way it can be reached: a link created without a
+# language, a row whose `lang` is empty, and a picker reload with a code nobody
+# supports. The page is a payout link that strangers open, not a Russian panel.
+DEFAULT_LANG = "en"
 
 LANG_LABEL: dict[str, str] = {
     "ru": "Русский",

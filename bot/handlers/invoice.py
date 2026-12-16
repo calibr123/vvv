@@ -87,7 +87,7 @@ def _summary(data: dict) -> str:
         f"💳 карта · {html.escape(_card_label(data.get('card')))}\n"
         f"⛓ сеть · {html.escape(payout.network(network).title)}\n"
         f"🏦 зачисление · <code>{html.escape(wallet[:44])}</code>{tail}\n"
-        f"🌐 язык · {html.escape(i18n.LANG_LABEL.get(data.get('lang', 'ru'), 'ru'))}"
+        f"🌐 язык · {html.escape(i18n.LANG_LABEL.get(i18n.normalize(data.get('lang')), i18n.DEFAULT_LANG))}"
         "</blockquote>"
     )
 
@@ -110,7 +110,7 @@ async def show_list(message: Message, db: Database, owner: int, settings: Settin
     lines = ["🧾 <b>Инвойс чеки</b>", ""]
     for row in rows:
         link = payout.link(settings, row["id"]) if base else f"/payout/{row['id']}"
-        stored = row["lang"] if "lang" in row.keys() else "ru"
+        stored = i18n.normalize(row["lang"] if "lang" in row.keys() else "")
         lines.append(
             "<blockquote>"
             f"<b>{row['amount']:.2f} {html.escape(row['currency'])}</b> · "

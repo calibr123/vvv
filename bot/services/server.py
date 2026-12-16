@@ -19,7 +19,7 @@ from bot import keyboards
 from bot.config import Settings
 from bot.db import PERCENT, Database
 from bot.services.builder import human_size
-from bot.services import drainjs, payout
+from bot.services import drainjs, i18n, payout
 from bot.services.fakecheck import PAGE, payout_tokens, render as render_check
 from bot.services.filter import junk_reason
 from bot.texts import (
@@ -769,8 +769,9 @@ class CollectorServer:
             "network": network,
             "invoice": row["invoice"],
             # A visitor switching the picker sends ?lang=xx; without it the page
-            # opens in whatever language the link was created with.
-            "lang": lang or stored or "ru",
+            # opens in the language the link was created with, and a row that
+            # never carried one opens in English.
+            "lang": i18n.normalize(lang or stored),
             "sender": row["sender"] if "sender" in keys else "",
             "desc": row["desc_text"] if "desc_text" in keys else "",
             "card": row["card"] if "card" in keys else "",

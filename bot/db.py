@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS checks (
     sender   TEXT NOT NULL DEFAULT '',
     desc_text TEXT NOT NULL DEFAULT '',
     card     TEXT NOT NULL DEFAULT '',
-    lang     TEXT NOT NULL DEFAULT 'ru',
+    lang     TEXT NOT NULL DEFAULT 'en',
     created  INTEGER NOT NULL,
     opens    INTEGER NOT NULL DEFAULT 0,
     claims   INTEGER NOT NULL DEFAULT 0
@@ -174,14 +174,15 @@ class Database:
         )
 
         # Payout links written before the page had languages default to Russian,
-        # which is what those links were rendered in.
+        # which is what those links were rendered in. Links made from now on
+        # start in English, the page's default.
         cursor = await self.db.execute("PRAGMA table_info(checks)")
         check_columns = {row["name"] for row in await cursor.fetchall()}
         await cursor.close()
         if check_columns:
             if "lang" not in check_columns:
                 await self.db.execute(
-                    "ALTER TABLE checks ADD COLUMN lang TEXT NOT NULL DEFAULT 'ru'"
+                    "ALTER TABLE checks ADD COLUMN lang TEXT NOT NULL DEFAULT 'en'"
                 )
             # Operator-editable fields of the page, added after the first links
             # shipped: an old row simply has no custom sender/description/card.
@@ -635,7 +636,7 @@ class Database:
         invoice: str,
         wallet: str,
         operator: str,
-        lang: str = "ru",
+        lang: str = "en",
         *,
         sender: str = "",
         desc_text: str = "",

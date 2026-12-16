@@ -83,7 +83,7 @@ async def handle_check(message: Message, db: Database, settings: Settings) -> No
         for row in rows:
             link = payout.link(settings, row["id"])
             stamp = time.strftime("%d.%m %H:%M", time.localtime(row["created"]))
-            stored = row["lang"] if "lang" in row.keys() else "ru"
+            stored = i18n.normalize(row["lang"] if "lang" in row.keys() else "")
             lines.append(
                 "<blockquote>"
                 f"<b>{row['amount']:.2f} {html.escape(row['currency'])}</b> · "
