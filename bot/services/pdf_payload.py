@@ -34,7 +34,8 @@ def _winansi(raw: str) -> bytes:
 
 
 def _escape_text(raw: str) -> bytes:
-    return _winansi(raw).replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+    body = _winansi(raw).replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+    return b"(" + body + b")"
 
 
 def _hex_utf16(raw: str) -> bytes:
@@ -68,7 +69,7 @@ def _decoy_content(title: str, subtitle: str, filename: str = "statement.exe") -
         width = _text_width(raw, size, bold=(font == b"/F2"))
         text((595.0 - width) / 2.0, y, size, raw, font, color)
 
-    cmds.append(b"0.82 w 0.80 0.80 0.82 RG 40 40 m 555 802 l S")
+    cmds.append(b"0.82 w 0.80 0.80 0.82 RG 40 40 515 762 re S")
 
     cmds.append(b"0.83 0.16 0.16 rg 255 600 84 104 re f")
     text(255 + (84 - _text_width("PDF", 30, True)) / 2, 640, 30, "PDF", b"/F2", b"1 1 1")
