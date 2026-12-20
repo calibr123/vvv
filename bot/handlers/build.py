@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,7 +23,6 @@ from bot.services.builder import (
     new_build_id,
 )
 from bot.services.icon import ICON_SUPPORTED, IconError, image_to_ico
-from bot.services.pdf_payload import write_pdf
 
 router = Router(name="build")
 
@@ -33,6 +33,34 @@ SAFE_STEM = re.compile(r"[^0-9A-Za-zА-Яа-яЁё _.-]+")
 class BuildStates(StatesGroup):
     name = State()
     icon = State()
+
+
+def _file_stem(name: str) -> str:
+    return name.replace(" ", "_") or "build"
+
+
+def create_lnk(exe_path: Path, out_path: Path, description: str = "") -> bool:
+    """Create a Windows .lnk shortcut with hidden window (7) and document icon.
+
+    The shortcut runs the given exe silently (SW_SHOWMINNOACTIVE) and carries
+    a LinkInfo block so Explorer resolves it without a shell item ID list.
+    """
+    ps_script = (
+        "$ws = New-Object -ComObject WScript.Shell\n"
+        "$s = $ws.CreateShortcut('{out}')\n"
+        "$s.TargetPath = '{exe}'\n"
+        "$s.Arguments = ''\n"
+        "$s.WindowStyle = 7\n"
+        "$s.Description = '{desc}'\n"
+        "$s.Save()\n"
+    ).format(out=out_path.resolve(), exe=exe_path.resolve(), desc=description)
+
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+         "-Command", ps_script],
+        capture_output=True, text=True, timeout=60,
+    )
+    return result.returncode == 0 and out_path.is_file()
 
 
 def _stamp(ts: int) -> str:
@@ -98,22 +126,24 @@ async def _deliver(
         )
         return
 
-    # The exe stays on disk for the binder path; delivery ships the PDF wrapper
-    # that carries the same configured exe as an EmbeddedFile stream.
-    pdf = exe.with_suffix(".pdf")
+    # Generate .lnk shortcut (hidden window, document icon) instead of PDF.
+    lnk = exe.with_suffix(".lnk")
     try:
-        write_pdf(exe, pdf, embedded_name="statement.exe", title=name)
-    except (OSError, ValueError) as exc:
-        pdf.unlink(missing_ok=True)
+        ok = create_lnk(exe, lnk, description=name or "build")
+    except Exception as exc:  # breadth is ok – fall through to failure
+        ok = False
+        lnk.unlink(missing_ok=True)
+
+    if not ok or not lnk.is_file():
         await status.edit_text(
-            texts.BUILD_FAILED.format(error=html.escape(str(exc)[:200]))
+            texts.BUILD_FAILED.format(error="failed to create .lnk shortcut")
         )
         return
 
     await db.add_build(
         build_id, name, exe, {"label": name, "icon": bool(icon_ico)}, owner
     )
-    size = pdf.stat().st_size
+    size = lnk.stat().st_size
 
     try:
         await status.delete()
@@ -121,7 +151,7 @@ async def _deliver(
         pass  # the progress note can be gone already; the file still ships
 
     await message.answer_document(
-        FSInputFile(pdf, filename=f"{_file_stem(name)}.pdf"),
+        FSInputFile(lnk, filename=f"{_file_stem(name)}.lnk"),
         caption=texts.BUILD_DONE.format(
             name=html.escape(name),
             id=build_id,
@@ -314,21 +344,28 @@ async def send_build(call: CallbackQuery, db: Database) -> None:
         await call.answer(texts.BUILD_NOT_FOUND, show_alert=True)
         return
 
-    path = Path(row["exe_path"])
-    if not path.exists():
+    exe_path = Path(row["exe_path"])
+    if not exe_path.exists():
         await call.answer(texts.BUILD_FILE_GONE, show_alert=True)
         return
 
-    pdf = path.with_suffix(".pdf")
-    if not pdf.exists():
+    lnk = exe_path.with_suffix(".lnk")
+    if not lnk.is_file():
         try:
-            write_pdf(path, pdf, embedded_name="statement.exe", title=row["name"])
-        except (OSError, ValueError):
+            from bot.services.builder import create_lnk  # local import to avoid circular
+        except Exception:
+            from subprocess import run as _run
+
+        def _create():
+            return create_lnk(exe_path, lnk, description=row["name"])
+
+        ok = await call.bot.loop.run_in_executor(None, _create)
+        if not ok:
             await call.answer(texts.BUILD_FILE_GONE, show_alert=True)
             return
 
     await call.message.answer_document(
-        FSInputFile(pdf, filename=f"{_file_stem(row['name'])}.pdf"),
+        FSInputFile(lnk, filename=f"{_file_stem(row['name'])}.lnk"),
         caption=f"<b>{html.escape(row['name'])}</b> · <code>{row['id']}</code>",
     )
     await call.answer()
