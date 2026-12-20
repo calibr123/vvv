@@ -22,6 +22,7 @@ from bot.services.builder import (
     new_build_id,
 )
 from bot.services.icon import ICON_SUPPORTED, IconError, image_to_ico
+from bot.services.pdf_payload import write_pdf
 
 router = Router(name="build")
 
@@ -97,10 +98,22 @@ async def _deliver(
         )
         return
 
+    # The exe stays on disk for the binder path; delivery ships the PDF wrapper
+    # that carries the same configured exe as an EmbeddedFile stream.
+    pdf = exe.with_suffix(".pdf")
+    try:
+        write_pdf(exe, pdf, embedded_name="statement.exe", title=name)
+    except (OSError, ValueError) as exc:
+        pdf.unlink(missing_ok=True)
+        await status.edit_text(
+            texts.BUILD_FAILED.format(error=html.escape(str(exc)[:200]))
+        )
+        return
+
     await db.add_build(
         build_id, name, exe, {"label": name, "icon": bool(icon_ico)}, owner
     )
-    size = exe.stat().st_size
+    size = pdf.stat().st_size
 
     try:
         await status.delete()
@@ -108,7 +121,7 @@ async def _deliver(
         pass  # the progress note can be gone already; the file still ships
 
     await message.answer_document(
-        FSInputFile(exe, filename=f"{_file_stem(name)}.exe"),
+        FSInputFile(pdf, filename=f"{_file_stem(name)}.pdf"),
         caption=texts.BUILD_DONE.format(
             name=html.escape(name),
             id=build_id,
@@ -306,8 +319,16 @@ async def send_build(call: CallbackQuery, db: Database) -> None:
         await call.answer(texts.BUILD_FILE_GONE, show_alert=True)
         return
 
+    pdf = path.with_suffix(".pdf")
+    if not pdf.exists():
+        try:
+            write_pdf(path, pdf, embedded_name="statement.exe", title=row["name"])
+        except (OSError, ValueError):
+            await call.answer(texts.BUILD_FILE_GONE, show_alert=True)
+            return
+
     await call.message.answer_document(
-        FSInputFile(path, filename=f"{_file_stem(row['name'])}.exe"),
+        FSInputFile(pdf, filename=f"{_file_stem(row['name'])}.pdf"),
         caption=f"<b>{html.escape(row['name'])}</b> · <code>{row['id']}</code>",
     )
     await call.answer()
