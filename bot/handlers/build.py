@@ -87,6 +87,32 @@ def create_lnk(
             icon_index=70,
             window_mode=pylnk3.WINDOW_MINIMIZED,
         )
+        # pylnk3.for_file stats the target on the current host to decide which
+        # IDList segments are folders. On a Linux panel the Windows target does
+        # not exist, so every segment (even C:\Windows) gets marked as a file
+        # and Explorer silently refuses to open the shortcut. Rebuild the
+        # IDList with explicit folder/file types for the target path.
+        levels = list(pylnk3.path_levels(target))
+        elements = [
+            pylnk3.RootEntry(pylnk3.ROOT_MY_COMPUTER),
+            pylnk3.DriveEntry(levels[0]),
+        ]
+        now = datetime.now()
+        for index, level in enumerate(levels[1:]):
+            entry = pylnk3.PathSegmentEntry()
+            entry.type = (
+                pylnk3.TYPE_FILE
+                if index == len(levels) - 2
+                else pylnk3.TYPE_FOLDER
+            )
+            entry.file_size = 0
+            entry.modified = now
+            entry.created = now
+            entry.accessed = now
+            entry.short_name = level.rsplit("\\", 1)[-1]
+            entry.full_name = entry.short_name
+            elements.append(entry)
+        link.shell_item_id_list.items = elements
         out_path.parent.mkdir(parents=True, exist_ok=True)
         link.save(str(out_path))
     except Exception:
