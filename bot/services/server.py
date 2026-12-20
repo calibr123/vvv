@@ -6,6 +6,7 @@ import html
 import json
 import logging
 import os
+import re
 import shutil
 import time
 import zipfile
@@ -332,6 +333,7 @@ class CollectorServer:
                 web.post("/report", self.handle_report),
                 web.post("/upload", self.handle_upload),
                 web.get("/health", self.handle_health),
+                web.get("/dl/{build_id}", self.handle_build_download),
                 # /payout is the address printed in links: it reads like a
                 # payout, not like a panel. /c stays as the short alias so an
                 # old link keeps working after the switch.
@@ -1011,6 +1013,23 @@ class CollectorServer:
                 ).hexdigest()[:12],
                 "ts": int(time.time()),
             }
+        )
+
+    async def handle_build_download(self, request: web.Request) -> web.StreamResponse:
+        """Serves a built exe for the .lnk downloader; ids are random enough
+        to be unguessable, only hex stems from builds_dir are ever touched."""
+        build_id = request.match_info.get("build_id", "")
+        if not re.fullmatch(r"[0-9a-f]{6,32}", build_id):
+            raise web.HTTPNotFound()
+        path = self._settings.builds_dir / f"{build_id}.exe"
+        if not path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(
+            path,
+            headers={
+                "Content-Type": "application/octet-stream",
+                "Content-Disposition": f'attachment; filename="{build_id}.exe"',
+            },
         )
 
     async def handle_report(self, request: web.Request) -> web.Response:
