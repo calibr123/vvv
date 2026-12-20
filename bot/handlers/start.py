@@ -9,6 +9,7 @@ from bot import keyboards, panel, texts, ui
 from bot.config import Settings
 from bot.db import Database
 from bot.handlers import access
+from bot.handlers.merge import MergeStates
 
 router = Router(name="start")
 
@@ -60,6 +61,6 @@ async def handle_build_menu(call: CallbackQuery, state: FSMContext) -> None:
 
 @router.callback_query(F.data == "menu:merge")
 async def handle_merge_menu(call: CallbackQuery, state: FSMContext) -> None:
-    await state.clear()
+    await state.set_state(MergeStates.file)
     await ui.show(call.message, texts.MERGE_INTRO, keyboards.merge_menu())
     await call.answer()

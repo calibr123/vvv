@@ -6,6 +6,7 @@ from pathlib import Path
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Filter, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, FSInputFile, Message
@@ -40,6 +41,31 @@ class MergeStates(StatesGroup):
     pick = State()
 
 
+class PdfDocument(Filter):
+    """Any PDF, whether it arrived in the merge state or was dropped on the bot
+    from the main menu: a phone sends a PDF as a document whose name may arrive
+    without the extension, so the MIME type counts too."""
+
+    async def __call__(self, message: Message) -> bool:
+        document = message.document
+        if document is None:
+            return False
+        return (
+            (document.mime_type or "").lower() == "application/pdf"
+            or (document.file_name or "").lower().endswith(".pdf")
+        )
+
+
+def _host_name(document) -> str:
+    name = (document.file_name or "").strip() or "document.pdf"
+    name = Path(name).name or "document.pdf"
+    # A PDF whose name lost its extension would be written to %TEMP% without
+    # one and ShellExecute would not know which viewer to open.
+    if (document.mime_type or "").lower() == "application/pdf" and not name.lower().endswith(".pdf"):
+        name += ".pdf"
+    return name
+
+
 @router.callback_query(F.data == "merge:start")
 async def ask_file(call: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(MergeStates.file)
@@ -54,10 +80,14 @@ async def cancel_merge(call: CallbackQuery, state: FSMContext) -> None:
     await call.answer()
 
 
-@router.message(MergeStates.file, F.document)
-async def receive_file(
+async def _receive_host(
     message: Message, state: FSMContext, db: Database, settings: Settings
 ) -> None:
+    """Downloads the outside file and moves the wizard to the build picker.
+
+    Shared by every way a file can arrive: in the merge state, as a replacement
+    while the picker is open, or as a PDF dropped on the bot straight from the
+    main menu, so all of them end at the same two steps."""
     document = message.document
     if document is None:  # the filter guarantees it; the type checker does not
         await message.answer(texts.MERGE_BAD_FILE)
@@ -84,6 +114,7 @@ async def receive_file(
         return
 
     target = settings.work_dir / f"host_{message.from_user.id}_{document.file_unique_id}"
+    target.parent.mkdir(parents=True, exist_ok=True)
     try:
         await message.bot.download(document, destination=target)
     except TelegramBadRequest as exc:
@@ -95,16 +126,44 @@ async def receive_file(
         )
         return
 
-    host_name = document.file_name or "document.bin"
+    host_name = _host_name(document)
     await state.update_data(host_path=str(target), host_name=host_name)
     await state.set_state(MergeStates.pick)
 
+    try:
+        size = human_size(target.stat().st_size)
+    except OSError:
+        size = human_size(document.file_size or 0)
     await message.answer(
-        texts.MERGE_PICK.format(
-            name=html.escape(host_name), size=human_size(target.stat().st_size)
-        ),
+        texts.MERGE_PICK.format(name=html.escape(host_name), size=size),
         reply_markup=keyboards.build_picker(builds),
     )
+
+
+@router.message(MergeStates.file, F.document)
+async def receive_file(
+    message: Message, state: FSMContext, db: Database, settings: Settings
+) -> None:
+    await _receive_host(message, state, db, settings)
+
+
+@router.message(MergeStates.pick, F.document)
+async def replace_file(
+    message: Message, state: FSMContext, db: Database, settings: Settings
+) -> None:
+    # A second PDF while the picker is still open swaps the outside file
+    # instead of forcing the user back through the menu.
+    await _receive_host(message, state, db, settings)
+
+
+@router.message(StateFilter(None), PdfDocument())
+async def receive_pdf_anytime(
+    message: Message, state: FSMContext, db: Database, settings: Settings
+) -> None:
+    # After a redeploy the in-memory state is gone, and a PDF sent from the
+    # menu without pressing «Прислать файл» first used to fall through to the
+    # text-only fallback and disappear. A PDF always starts the merge.
+    await _receive_host(message, state, db, settings)
 
 
 @router.message(MergeStates.file)

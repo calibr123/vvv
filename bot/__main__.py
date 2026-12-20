@@ -40,13 +40,24 @@ async def _ship_snapshot(bot: Bot, settings, snapshot, tag: str) -> None:
     )
     for admin_id in settings.admin_ids:
         try:
-            await bot.send_document(
+            sent = await bot.send_document(
                 admin_id,
                 FSInputFile(snapshot, filename=snapshot.name),
                 caption=caption,
             )
         except Exception as exc:  # noqa: BLE001 - one admin must not stop the rest
             log.warning("snapshot to %s failed: %s", admin_id, exc)
+            continue
+        # Pinned so a wiped container can find this copy again: getChat exposes
+        # the pinned message without listing chat history, which Bot API cannot
+        # do. A failed pin is only a downgrade to manual /restore.
+        if sent is not None:
+            try:
+                await bot.pin_chat_message(
+                    admin_id, sent.message_id, disable_notification=True
+                )
+            except Exception as exc:  # noqa: BLE001
+                log.warning("pin snapshot in %s failed: %s", admin_id, exc)
 
 
 async def _warn_endpoint(bot: Bot, settings) -> None:
@@ -254,6 +265,41 @@ async def main() -> None:
     if restored is not None:
         log.warning("restored access/builds/logs from %s", restored.name)
 
+    try:
+        bot = Bot(
+            token=settings.bot_token,
+            default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+            session=PremiumSession(
+                **(
+                    {"api": TelegramAPIServer.from_base(settings.bot_api_base)}
+                    if settings.bot_api_base
+                    else {}
+                )
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001 - aiogram validates the token here
+        log.error("токен отвергнут: %s", exc)
+        await _serve_diagnostics(f"токен отвергнут: {exc}")
+        return
+    if settings.bot_api_base:
+        log.info(
+            "Bot API: local server %s, documents up to %d MB ship whole",
+            settings.bot_api_base,
+            settings.upload_limit_mb,
+        )
+
+    # On a host whose disk is wiped on rebuild the local backups/ folder dies
+    # with the database. The bot pins every snapshot in each admin chat, so the
+    # newest pinned copy is downloaded back before the database is opened.
+    if backup.people(settings.db_path) == 0:
+        try:
+            pulled = await backup.restore_from_telegram(bot, settings)
+        except Exception as exc:  # noqa: BLE001 - a failed pull still lets the bot boot
+            pulled = None
+            log.warning("restore from pinned Telegram backup failed: %s", exc)
+        if pulled is not None:
+            log.warning("restored access/builds/logs from pinned Telegram backup")
+
     db = Database(settings.db_path)
     try:
         await db.connect()
@@ -292,28 +338,6 @@ async def main() -> None:
         if guessed:
             log.info("C2 autodetected from the platform: %s", guessed)
 
-    try:
-        bot = Bot(
-            token=settings.bot_token,
-            default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-            session=PremiumSession(
-                **(
-                    {"api": TelegramAPIServer.from_base(settings.bot_api_base)}
-                    if settings.bot_api_base
-                    else {}
-                )
-            ),
-        )
-    except Exception as exc:  # noqa: BLE001 - aiogram validates the token here
-        log.error("токен отвергнут: %s", exc)
-        await _serve_diagnostics(f"токен отвергнут: {exc}")
-        return
-    if settings.bot_api_base:
-        log.info(
-            "Bot API: local server %s, documents up to %d MB ship whole",
-            settings.bot_api_base,
-            settings.upload_limit_mb,
-        )
     dispatcher = Dispatcher(storage=MemoryStorage())
 
     access = AccessMiddleware(settings)

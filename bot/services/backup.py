@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import time
 from pathlib import Path
+from typing import Any
 
 log = logging.getLogger("panel.backup")
 
@@ -144,6 +145,96 @@ def snapshot(db_path: Path, backups_dir: Path, keep: int = 30, tag: str = "auto"
         removed,
     )
     return target
+
+
+def _set_aside(db_path: Path) -> None:
+    """Moves the live database (and any WAL sidecars) out of the way.
+
+    A stale -wal/-shm pair next to a freshly copied panel.db would be replayed
+    on top of the restored file, so they travel with the database they belong
+    to. Never deletes: the old file stays for inspection as *.wiped.
+    """
+    for path in (db_path, Path(str(db_path) + "-wal"), Path(str(db_path) + "-shm")):
+        if not path.exists():
+            continue
+        target = Path(str(path) + ".wiped")
+        try:
+            shutil.move(str(path), str(target))
+        except OSError as exc:
+            log.warning("could not set aside %s: %s", path.name, exc)
+
+
+def _snapshot_name(name: str) -> str:
+    base = Path(name or "").name
+    if not base.startswith("panel-") or not base.endswith(".db"):
+        return ""
+    return base
+
+
+async def restore_from_telegram(bot: Any, settings: Any) -> Path | None:
+    """Puts the newest pinned backup from an admin chat back after a wipe.
+
+    A host without a persistent volume erases WORK_DIR (and backups/) on every
+    rebuild, so the local snapshot is gone. Telegram is the copy that survives:
+    the bot pins the latest snapshot in each admin chat, and `getChat` exposes
+    the pinned message on a blank boot without reading chat history. Returns
+    the restored path, or None when the live database has people or nothing
+    usable was pinned.
+    """
+    if people(settings.db_path) > 0:
+        return None
+    candidates: list[tuple[str, int, str]] = []
+    for admin_id in settings.admin_ids:
+        try:
+            chat = await bot.get_chat(admin_id)
+        except Exception as exc:  # noqa: BLE001 - one unreachable admin is not a stop
+            log.warning("restore: chat %s unavailable: %s", admin_id, exc)
+            continue
+        pinned = getattr(chat, "pinned_message", None)
+        document = getattr(pinned, "document", None) if pinned is not None else None
+        if document is None:
+            continue
+        name = _snapshot_name(document.file_name or "")
+        if not name or not document.file_id:
+            continue
+        candidates.append((name, int(admin_id), str(document.file_id)))
+    if not candidates:
+        return None
+
+    # Names carry the timestamp: the alphabetically last one is the newest.
+    candidates.sort(reverse=True)
+    for name, admin_id, file_id in candidates:
+        incoming = settings.work_dir / f"telegram-{name}"
+        settings.work_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            await bot.download(file_id, destination=incoming)
+        except Exception as exc:  # noqa: BLE001 - try the next admin's pin
+            log.warning("restore: download %s failed: %s", name, exc)
+            incoming.unlink(missing_ok=True)
+            continue
+        found = inspect(incoming)
+        if not found or not found.get("people"):
+            log.warning("restore: pinned %s is not a usable panel database", name)
+            incoming.unlink(missing_ok=True)
+            continue
+
+        _set_aside(settings.db_path)
+        shutil.copyfile(incoming, settings.db_path)
+        try:
+            settings.backups_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(incoming, settings.backups_dir / name)
+        except OSError as exc:
+            log.warning("restore: could not keep a local copy of %s: %s", name, exc)
+        incoming.unlink(missing_ok=True)
+        log.warning(
+            "restored database from pinned backup %s in chat %s (%d people, %d rows)",
+            name,
+            admin_id,
+            found["people"],
+            found["rows"],
+        )
+        return settings.db_path
+    return None
 
 
 def restore_if_empty(db_path: Path, backups_dir: Path) -> Path | None:
