@@ -2,4 +2,3 @@ aiogram>=3.7,<4
 aiohttp>=3.9
 aiosqlite>=0.19
 pillow>=10.0
-pylnk3==0.4.3
