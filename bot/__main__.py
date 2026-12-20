@@ -398,6 +398,22 @@ async def main() -> None:
         log.info("boot: polling as @%s, db=%s", me.username, settings.db_path)
         print("panel: polling as @%s" % me.username, flush=True)
         await _announce_boot(bot, settings, me)
+        # A rebuilt container starts on a blank disk: put a snapshot into the
+        # admins' chat before the first join request arrives, so the copy that
+        # survives a wipe is never older than this boot.
+        if settings.backup_telegram:
+            try:
+                boot_snapshot = await asyncio.to_thread(
+                    backup.snapshot,
+                    settings.db_path,
+                    settings.backups_dir,
+                    settings.backup_keep,
+                    "boot",
+                )
+                if boot_snapshot is not None and backup.people(boot_snapshot) > 0:
+                    await _ship_snapshot(bot, settings, boot_snapshot, "на старте")
+            except Exception as exc:  # noqa: BLE001 - a backup must not stop boot
+                log.warning("boot snapshot failed: %s", exc)
         await dispatcher.start_polling(
             bot,
             allowed_updates=dispatcher.resolve_used_update_types(),

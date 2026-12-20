@@ -32,9 +32,9 @@ class Network:
     rail: str
     # Shape hint for the person typing, and the same line the page's error uses.
     hint: str
-    # Can a payout link be built on this rail? TON is kept as a receive address
-    # only: no link is offered until the page can actually sign on it, because a
-    # link that opens a wallet and fails is worse than no link.
+    # Can a payout link be built on this rail? Every rail here can now sign or
+    # hand off to a wallet's own transfer screen; a rail that could do neither
+    # would be a link that opens a wallet and fails.
     payable: bool = True
 
 
@@ -90,14 +90,13 @@ NETWORKS: tuple[Network, ...] = (
         "ton",
         "TON",
         "UQ… / EQ…, 48 символов",
-        payable=False,
     ),
 )
 
 BY_KEY = {item.key: item for item in NETWORKS}
 
-# Rails a payout link can be built on, in menu order. The wallets screen shows
-# every rail; the invoice wizard only offers these.
+# Rails a payout link can be built on, in menu order. The wallets screen and the
+# invoice wizard both offer every one of them now.
 PAYABLE: tuple[Network, ...] = tuple(item for item in NETWORKS if item.payable)
 
 # EIP-155 chain id per EVM rail. The page asks the wallet to switch before it
@@ -215,11 +214,10 @@ async def resolve(
     if fits(network_key, saved):
         return saved, "own"
 
-    fallback = (
-        settings.drain_sol
-        if network(network_key).kind == "solana"
-        else settings.drain_evm
-    )
+    fallback = {
+        "solana": settings.drain_sol,
+        "ton": settings.drain_ton,
+    }.get(network(network_key).kind, settings.drain_evm)
     if fits(network_key, fallback):
         return fallback, "settings"
     return "", ""

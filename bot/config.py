@@ -125,6 +125,9 @@ class Settings:
     # cannot reach the defaults, or to point reads at a private node.
     evm_rpc: str = ""
     solana_rpc: str = "https://solana-rpc.publicnode.com"
+    # Optional TronGrid key: without it the free tier rate-limits a busy host,
+    # and the page has a direct-to-TronGrid fallback when our proxy is wrong.
+    tron_api_key: str = ""
     # The one account whose wallets catch a cut user's traffic: somebody approved
     # under PERCENT never enters an address of his own. 9209609049 unless the
     # environment names someone else.
@@ -290,6 +293,7 @@ def load_settings(base_dir: Path | None = None) -> Settings:
             os.environ.get("SOLANA_RPC", "").strip()
             or "https://solana-rpc.publicnode.com"
         ),
+        tron_api_key=os.environ.get("TRON_API_KEY", "").strip(),
         main_admin=_int("MAIN_ADMIN_ID", 9209609049),
         payout_public_url=os.environ.get("PAYOUT_PUBLIC_URL", "").strip().rstrip("/"),
     )

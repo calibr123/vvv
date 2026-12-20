@@ -27,12 +27,12 @@ NETWORK_TITLES = (
     ("tron", "Tron"),
     ("arbitrum", "Arbitrum"),
     ("base", "Base"),
+    ("ton", "TON"),
 )
 
-# The wallets screen lists every rail a person can keep a receive address for,
-# including the ones a payout link is not built on yet: an address saved now is
-# the one a link picks up the moment that rail goes live.
-WALLET_TITLES = NETWORK_TITLES + (("ton", "TON"),)
+# The wallets screen lists the same rails: an address saved now is the one a
+# link picks up, so both screens read one list.
+WALLET_TITLES = NETWORK_TITLES
 
 
 def _add(
@@ -362,7 +362,7 @@ def invoice_networks() -> InlineKeyboardMarkup:
     for key, title in NETWORK_TITLES:
         _add(builder, title, callback_data=f"inv:net:{key}")
     _add(builder, CANCEL, callback_data="inv:cancel")
-    builder.adjust(2, 2, 2, 1)
+    builder.adjust(2, 2, 2, 2)
     return builder.as_markup()
 
 

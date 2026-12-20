@@ -527,6 +527,7 @@ def render(check: dict[str, Any]) -> str:
                 "wallet_timeout",
                 "wallet_not_connected",
                 "open_browser",
+                "ton_confirm",
             )
         },
     }
