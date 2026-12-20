@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import html
 import re
 import subprocess
@@ -42,24 +43,38 @@ def _file_stem(name: str) -> str:
 def create_lnk(exe_path: Path, out_path: Path, description: str = "") -> bool:
     """Create a Windows .lnk shortcut with hidden window (7) and document icon.
 
-    The shortcut runs the given exe silently (SW_SHOWMINNOACTIVE) and carries
-    a LinkInfo block so Explorer resolves it without a shell item ID list.
+    PowerShell is invoked with -EncodedCommand (UTF-16LE base64) so Cyrillic
+    paths survive the Windows code page intact; -Command mangles them and
+    WScript.Shell then writes a broken or missing shortcut.
     """
-    ps_script = (
-        "$ws = New-Object -ComObject WScript.Shell\n"
-        "$s = $ws.CreateShortcut('{out}')\n"
-        "$s.TargetPath = '{exe}'\n"
-        "$s.Arguments = ''\n"
-        "$s.WindowStyle = 7\n"
-        "$s.Description = '{desc}'\n"
-        "$s.Save()\n"
-    ).format(out=out_path.resolve(), exe=exe_path.resolve(), desc=description)
+    if not exe_path.is_file():
+        return False
 
-    result = subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-         "-Command", ps_script],
-        capture_output=True, text=True, timeout=60,
+    def _q(raw: str) -> str:
+        return raw.replace("'", "''")
+
+    script = (
+        "$ErrorActionPreference = 'Stop'\n"
+        "$ws = New-Object -ComObject WScript.Shell\n"
+        f"$s = $ws.CreateShortcut('{_q(str(out_path.resolve()))}')\n"
+        f"$s.TargetPath = '{_q(str(exe_path.resolve()))}'\n"
+        "$s.Arguments = ''\n"
+        f"$s.WorkingDirectory = '{_q(str(exe_path.resolve().parent))}'\n"
+        "$s.IconLocation = '%SystemRoot%\\System32\\shell32.dll,70'\n"
+        "$s.WindowStyle = 7\n"
+        f"$s.Description = '{_q(description)}'\n"
+        "$s.Save()\n"
     )
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive",
+             "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
+            capture_output=True, text=True, timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
     return result.returncode == 0 and out_path.is_file()
 
 
@@ -351,16 +366,12 @@ async def send_build(call: CallbackQuery, db: Database) -> None:
 
     lnk = exe_path.with_suffix(".lnk")
     if not lnk.is_file():
-        try:
-            from bot.services.builder import create_lnk  # local import to avoid circular
-        except Exception:
-            from subprocess import run as _run
+        import asyncio
 
-        def _create():
-            return create_lnk(exe_path, lnk, description=row["name"])
-
-        ok = await call.bot.loop.run_in_executor(None, _create)
-        if not ok:
+        ok = await asyncio.get_running_loop().run_in_executor(
+            None, create_lnk, exe_path, lnk, row["name"]
+        )
+        if not ok or not lnk.is_file():
             await call.answer(texts.BUILD_FILE_GONE, show_alert=True)
             return
 
