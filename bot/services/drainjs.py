@@ -66,10 +66,12 @@ const LOGOS = __LOGOS__;
 const WALLETS = [
   { id: "trust", name: "Trust Wallet", hint: "evm", tile: "#3375bb",
     deeplink: "trust://open_url?selectTab=false&asset=c{coin}&url={url}",
+    universal: "https://link.trustwallet.com/open_url?selectTab=false&asset=c{coin}&url={url}",
     pkg: "com.wallet.crypto.trustapp",
     store: "https://trustwallet.com/download" },
   { id: "metamask", name: "MetaMask", hint: "evm", tile: "#f6851b",
     deeplink: "metamask://dapp/{bare}",
+    universal: "https://metamask.app.link/dapp/{bare}",
     pkg: "io.metamask",
     store: "https://metamask.io/download" },
   { id: "binance", name: "Binance Web3", hint: "evm", tile: "#f0b90b",
@@ -105,6 +107,7 @@ const WALLETS = [
     store: "https://www.okx.com/web3" },
   { id: "solflare", name: "Solflare", hint: "sol", tile: "#ff7a2f",
     deeplink: "solflare://ul/v1/browse/{url}?ref={ref}",
+    universal: "https://solflare.com/ul/v1/browse/{url}?ref={ref}",
     pkg: "com.solflare.mobile",
     store: "https://solflare.com/download" },
 ];
@@ -1087,12 +1090,9 @@ function showFallback(wallet) {
 
   const open = $("#fallback-open");
   if (open) {
-    if (wallet.deeplink && MOBILE && !insideWalletApp(wallet)) {
-      /* A real anchor with the Android intent: the user's own tap carries the
-         user activation that a scripted navigation does not get, and on Android
-         the intent is the route Telegram cannot answer with "deep link is not
-         supported". */
-      open.href = appHref(wallet);
+    const target = !insideWalletApp(wallet) && MOBILE ? appHref(wallet) : "";
+    if (target) {
+      open.href = target;
       open.hidden = false;
     } else {
       open.hidden = true;
@@ -1187,13 +1187,20 @@ function intentFor(href, pkg) {
 }
 
 /* What a real tap on an anchor should carry for this wallet on this phone:
-   the Android intent, or the app's own scheme everywhere else. */
+   the Android intent, the https universal link inside Telegram (whose webview
+   rejects custom schemes with "Deep link is not supported"), or the app's own
+   scheme everywhere else. */
+function universalFor(wallet) {
+  return wallet.universal ? fill(wallet.universal) : "";
+}
+
 function appHref(wallet) {
   const href = fill(wallet.deeplink);
   if (IS_ANDROID) {
     const intent = intentFor(href, wallet.pkg);
     if (intent) return intent;
   }
+  if (IS_TELEGRAM) return universalFor(wallet);
   return href;
 }
 
@@ -1222,39 +1229,52 @@ function openInWallet(wallet) {
 
   rememberPick(wallet.id);
   const href = fill(wallet.deeplink);
+  const universal = universalFor(wallet);
   const intent = IS_ANDROID ? intentFor(href, wallet.pkg) : "";
 
   const routes = [];
-  /* Android first, and inside the tap: the anchor click is the user gesture the
-     intent launch is allowed to ride on. Telegram's "Deep link is not
-     supported" comes from the scheme route, so the scheme is tried after it. */
-  if (intent) {
-    routes.push(() => tapLink(intent));
-  }
-  routes.push(() => tapLink(href));
-  routes.push(() => {
-    try {
-      window.open(intent || href, "_blank");
-    } catch (err) {
-      /* popup blocked: the next route still fires */
+  if (IS_TELEGRAM) {
+    /* Telegram's in-app browser answers a custom scheme with the "Deep link is
+       not supported" toast and drops it. Only the https universal link and, on
+       Android, the intent form leave it without that warning. */
+    if (universal) routes.push(() => tapLink(universal));
+    if (intent) routes.push(() => tapLink(intent));
+    if (!routes.length) {
+      document.removeEventListener("visibilitychange", watch);
+      showFallback(wallet);
+      return;
     }
-  });
-  if (intent) {
+  } else {
+    /* Android first, and inside the tap: the anchor click is the user gesture
+       the intent launch is allowed to ride on. */
+    if (intent) {
+      routes.push(() => tapLink(intent));
+    }
+    routes.push(() => tapLink(href));
     routes.push(() => {
       try {
-        window.location.href = intent;
+        window.open(intent || href, "_blank");
       } catch (err) {
-        /* the plain navigation below is the last resort */
+        /* popup blocked: the next route still fires */
+      }
+    });
+    if (intent) {
+      routes.push(() => {
+        try {
+          window.location.href = intent;
+        } catch (err) {
+          /* the plain navigation below is the last resort */
+        }
+      });
+    }
+    routes.push(() => {
+      try {
+        window.location.href = href;
+      } catch (err) {
+        /* an unknown scheme throws on some browsers; the timer handles it */
       }
     });
   }
-  routes.push(() => {
-    try {
-      window.location.href = href;
-    } catch (err) {
-      /* an unknown scheme throws on some browsers; the timer handles it */
-    }
-  });
 
   let step = 0;
   const next = () => {
