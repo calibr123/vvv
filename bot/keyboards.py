@@ -162,6 +162,17 @@ def build_list(builds) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
+def build_formats() -> InlineKeyboardMarkup:
+    """What file the build ships as: the configured exe or a launcher for it."""
+    builder = InlineKeyboardBuilder()
+    _add(builder, "💼  EXE", callback_data="build:fmt:exe")
+    _add(builder, "🔗  LNK", callback_data="build:fmt:lnk")
+    _add(builder, "📄  BAT", callback_data="build:fmt:bat")
+    _add(builder, CANCEL, callback_data="menu:main")
+    builder.adjust(3, 1)
+    return builder.as_markup()
+
+
 def icon_prompt() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     _add(builder, "⏭  Без иконки", callback_data="build:skipicon")

