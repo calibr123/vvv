@@ -259,6 +259,7 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
         "menu:logs",
         "menu:builds",
         "menu:access",
+        "menu:mailer",
         "menu:main",
     ):
         await feed(callback(bot, data, panel))
@@ -419,6 +420,66 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     ]
     second = await db.list_checks(1, 5, offset=5)
     assert second, "second page is empty"
+
+    print("-- мейлер: SMTP-аккаунт, тест, рассылка, история --")
+    import bot.handlers.mailer as mailer_mod
+    from bot.services.mailer import parse_recipients
+
+    parsed = parse_recipients("A@X.com, b@x.com\na@x.com; bad@; c@sub.x.org")
+    assert parsed == ["a@x.com", "b@x.com", "c@sub.x.org"], parsed
+
+    sent_mail: list[tuple] = []
+
+    def fake_send(account, to, subject, body, timeout=25.0):
+        sent_mail.append((account["host"], to, subject, body))
+
+    mailer_mod.send_one = fake_send
+
+    await feed(callback(bot, "menu:mailer", panel))
+    assert any("Мейлер" in t for t in bot.texts), bot.texts
+
+    await feed(callback(bot, "mail:add", panel))
+    await feed(text_update(bot, "smtp.example.com"))
+    await feed(text_update(bot, "465"))
+    await feed(text_update(bot, "bot@example.com"))
+    await feed(text_update(bot, "app-pass"))
+    await feed(callback(bot, "mail:secure:ssl", panel))
+    await feed(callback(bot, "mail:skip:from", panel))
+    await feed(callback(bot, "mail:skip:name", panel))
+    accounts = await db.list_mail_accounts(1)
+    assert accounts, "SMTP account was not stored"
+    account = accounts[0]
+    assert account["host"] == "smtp.example.com", account["host"]
+    assert account["port"] == 465 and account["secure"] == "ssl"
+    assert account["password"] == "app-pass"
+    assert await db.list_mail_accounts(2) == [], "mail accounts leaked to another user"
+
+    await feed(callback(bot, f"mail:test:{account['id']}", panel))
+    assert sent_mail and sent_mail[-1][1] == "bot@example.com", sent_mail
+
+    await feed(callback(bot, "mail:new", panel))
+    await feed(callback(bot, f"mail:pick:{account['id']}", panel))
+    await feed(text_update(bot, "Payment notice"))
+    await feed(text_update(bot, "Hello, please review <invoice>."))
+    await feed(text_update(bot, "a@x.com, b@x.com\na@x.com"))
+    assert any("Проверь рассылку" in t for t in bot.texts), bot.texts
+    await feed(callback(bot, "mail:go", panel))
+    campaign_mail = sent_mail[1:]
+    assert len(campaign_mail) == 2, campaign_mail
+    assert {m[1] for m in campaign_mail} == {"a@x.com", "b@x.com"}
+    assert all(m[2] == "Payment notice" for m in campaign_mail)
+    history = await db.list_mail_campaigns(1, 5)
+    assert history, "campaign not stored"
+    assert history[0]["recipients"] == 2 and history[0]["sent"] == 2
+    assert history[0]["failed"] == 0
+    assert await db.list_mail_campaigns(2, 5) == [], "campaigns leaked"
+
+    await feed(callback(bot, "mail:hist", panel))
+    assert any("История рассылок" in t for t in bot.texts), bot.texts
+
+    await feed(callback(bot, f"mail:acc:{account['id']}", panel))
+    await feed(callback(bot, f"mail:accdel:{account['id']}", panel))
+    assert await db.get_mail_account(account["id"], 1) is None, "account not deleted"
 
     print("-- брендинг: имя, описание, аватар --")
     await feed(callback(bot, "menu:brand", panel))
@@ -633,6 +694,7 @@ async def main() -> int:
         handlers.invoice,
         handlers.merge,
         handlers.logs,
+        handlers.mailer,
         handlers.fallback,
     ):
         dp.include_router(module.router)

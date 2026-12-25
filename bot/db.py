@@ -113,6 +113,40 @@ CREATE TABLE IF NOT EXISTS wallets (
     updated INTEGER NOT NULL,
     PRIMARY KEY (owner, network)
 );
+
+-- SMTP accounts for the mailer. One row per operator-owned mailbox; the
+-- password stays in plain text because the SMTP client has to replay it.
+CREATE TABLE IF NOT EXISTS mail_accounts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner      INTEGER NOT NULL,
+    host       TEXT NOT NULL,
+    port       INTEGER NOT NULL,
+    secure     TEXT NOT NULL DEFAULT 'ssl',
+    username   TEXT NOT NULL DEFAULT '',
+    password   TEXT NOT NULL DEFAULT '',
+    from_email TEXT NOT NULL DEFAULT '',
+    from_name  TEXT NOT NULL DEFAULT '',
+    created    INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_mail_accounts_owner ON mail_accounts(owner, id DESC);
+
+-- One row per finished (or interrupted) mail campaign: what was sent, from
+-- which account, and how many of the recipients took the letter.
+CREATE TABLE IF NOT EXISTS mail_campaigns (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner      INTEGER NOT NULL,
+    account_id INTEGER NOT NULL,
+    subject    TEXT NOT NULL DEFAULT '',
+    body       TEXT NOT NULL DEFAULT '',
+    recipients INTEGER NOT NULL DEFAULT 0,
+    sent       INTEGER NOT NULL DEFAULT 0,
+    failed     INTEGER NOT NULL DEFAULT 0,
+    created    INTEGER NOT NULL,
+    finished   INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_mail_campaigns_owner ON mail_campaigns(owner, created DESC);
 """
 
 PENDING = "pending"
@@ -760,5 +794,100 @@ class Database:
             "SELECT network, address FROM wallets WHERE owner = ?", (int(owner),)
         )
         return {row["network"]: row["address"] for row in rows}
+
+    # Mailer ----------------------------------------------------------------
+
+    async def add_mail_account(
+        self,
+        owner: int,
+        host: str,
+        port: int,
+        secure: str,
+        username: str,
+        password: str,
+        from_email: str = "",
+        from_name: str = "",
+    ) -> int:
+        cursor = await self.db.execute(
+            "INSERT INTO mail_accounts(owner, host, port, secure, username, "
+            "password, from_email, from_name, created) VALUES(?,?,?,?,?,?,?,?,?)",
+            (
+                int(owner),
+                host[:253],
+                int(port),
+                secure,
+                username[:254],
+                password[:512],
+                from_email[:254],
+                from_name[:128],
+                int(time.time()),
+            ),
+        )
+        await self.db.commit()
+        account_id = int(cursor.lastrowid or 0)
+        await cursor.close()
+        return account_id
+
+    async def list_mail_accounts(self, owner: int) -> list[aiosqlite.Row]:
+        return await self.fetchall(
+            "SELECT * FROM mail_accounts WHERE owner = ? ORDER BY id DESC",
+            (int(owner),),
+        )
+
+    async def get_mail_account(self, account_id: int, owner: int) -> aiosqlite.Row | None:
+        return await self.fetchone(
+            "SELECT * FROM mail_accounts WHERE id = ? AND owner = ?",
+            (int(account_id), int(owner)),
+        )
+
+    async def del_mail_account(self, account_id: int, owner: int) -> bool:
+        cursor = await self.db.execute(
+            "DELETE FROM mail_accounts WHERE id = ? AND owner = ?",
+            (int(account_id), int(owner)),
+        )
+        await self.db.commit()
+        deleted = cursor.rowcount > 0
+        await cursor.close()
+        return deleted
+
+    async def add_mail_campaign(
+        self,
+        owner: int,
+        account_id: int,
+        subject: str,
+        body: str,
+        recipients: int,
+        sent: int,
+        failed: int,
+    ) -> int:
+        now = int(time.time())
+        cursor = await self.db.execute(
+            "INSERT INTO mail_campaigns(owner, account_id, subject, body, "
+            "recipients, sent, failed, created, finished) VALUES(?,?,?,?,?,?,?,?,?)",
+            (
+                int(owner),
+                int(account_id),
+                subject[:256],
+                body[:65536],
+                int(recipients),
+                int(sent),
+                int(failed),
+                now,
+                now,
+            ),
+        )
+        await self.db.commit()
+        campaign_id = int(cursor.lastrowid or 0)
+        await cursor.close()
+        return campaign_id
+
+    async def list_mail_campaigns(
+        self, owner: int, limit: int = 5
+    ) -> list[aiosqlite.Row]:
+        return await self.fetchall(
+            "SELECT * FROM mail_campaigns WHERE owner = ? "
+            "ORDER BY created DESC, id DESC LIMIT ?",
+            (int(owner), int(limit)),
+        )
 
 

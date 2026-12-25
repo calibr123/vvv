@@ -72,6 +72,7 @@ def main_menu(is_admin: bool = False, pending: int = 0) -> InlineKeyboardMarkup:
     _add(builder, "🛠  Сборка", callback_data="menu:build")
     _add(builder, "🧩  Склейка", callback_data="menu:merge")
     _add(builder, "📊  Логи", callback_data="menu:logs")
+    _add(builder, "✉️  Мейлер", callback_data="menu:mailer")
     _add(builder, "📁  Мои сборки", callback_data="menu:builds")
     _add(builder, "🧾  Инвойс чеки", callback_data="menu:invoice")
     _add(builder, "👛  Кошельки", callback_data="menu:wallets")
@@ -503,5 +504,97 @@ def invoice_created(check_id: str, link: str) -> InlineKeyboardMarkup:
     _add(builder, "➕  Новый инвойс", callback_data="inv:new")
     _add(builder, "🗂  Мои чеки", callback_data="inv:list")
     _add(builder, BACK, callback_data="menu:main")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+# Mailer -----------------------------------------------------------------
+
+
+MAIL_BACK = "⬅️  К мейлеру"
+
+
+def mailer_menu(accounts) -> InlineKeyboardMarkup:
+    """Main mailer screen: every SMTP account opens its own card."""
+    builder = InlineKeyboardBuilder()
+    for row in accounts:
+        who = row["from_email"] or row["username"] or row["host"]
+        _add(builder, f"✉️  {row['host']} · {who}", callback_data=f"mail:acc:{row['id']}")
+    if accounts:
+        _add(builder, "📝  Новая рассылка", "primary", callback_data="mail:new")
+    _add(builder, "➕  SMTP-аккаунт", "success", callback_data="mail:add")
+    if accounts:
+        _add(builder, "🕘  История", callback_data="mail:hist")
+    _add(builder, BACK, callback_data="menu:main")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def mailer_account_card(account_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(builder, "🧪  Тест-письмо", "primary", callback_data=f"mail:test:{account_id}")
+    _add(builder, "🗑  Удалить", "danger", callback_data=f"mail:accdel:{account_id}")
+    _add(builder, MAIL_BACK, callback_data="menu:mailer")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def mailer_accounts(accounts) -> InlineKeyboardMarkup:
+    """Account picker for a new campaign."""
+    builder = InlineKeyboardBuilder()
+    for row in accounts:
+        who = row["from_email"] or row["username"] or row["host"]
+        _add(builder, f"✉️  {row['host']} · {who}", callback_data=f"mail:pick:{row['id']}")
+    _add(builder, CANCEL, callback_data="menu:mailer")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def mailer_secure() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(builder, "🔐  SSL/TLS · 465", callback_data="mail:secure:ssl")
+    _add(builder, "🔐  STARTTLS · 587", callback_data="mail:secure:starttls")
+    _add(builder, "📭  Без шифрования · 25", callback_data="mail:secure:none")
+    _add(builder, CANCEL, callback_data="menu:mailer")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def mailer_step(skip: str | None = None) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    if skip:
+        _add(builder, "⏭  Пропустить", callback_data=f"mail:skip:{skip}")
+    _add(builder, CANCEL, callback_data="menu:mailer")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def mailer_recipients_source() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(builder, CANCEL, callback_data="menu:mailer")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def mailer_confirm() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(builder, "📤  Отправить", "success", callback_data="mail:go")
+    _add(builder, CANCEL, callback_data="menu:mailer")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def mailer_progress() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(builder, "⏹  Остановить", "danger", callback_data="mail:stop")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def mailer_result() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(builder, "📝  Новая рассылка", "primary", callback_data="mail:new")
+    _add(builder, "🕘  История", callback_data="mail:hist")
+    _add(builder, MAIL_BACK, callback_data="menu:mailer")
     builder.adjust(1)
     return builder.as_markup()

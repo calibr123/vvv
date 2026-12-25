@@ -674,6 +674,251 @@ MM_DONE = (
     "</blockquote>"
 )
 
+# Mailer -----------------------------------------------------------------
+
+MAIL_INTRO = (
+    "✉️ <b>Мейлер</b>\n"
+    "<i>SMTP-аккаунты и рассылки с панели</i>\n"
+    "\n"
+    "<blockquote>"
+    "➕ <b>SMTP-аккаунт</b> — хост, порт, логин, пароль, шифрование\n"
+    "📝 <b>Новая рассылка</b> — тема, текст, список адресов\n"
+    "🧪 <b>Тест-письмо</b> — проверить аккаунт себе на ящик\n"
+    "🕘 <b>История</b> — последние кампании и их счёт"
+    "</blockquote>\n"
+    "\n"
+    "📎 <i>адресатов можно прислать текстом или .txt-файлом</i>"
+)
+
+MAIL_EMPTY = (
+    "✉️ <b>Мейлер</b>\n"
+    "\n"
+    "<blockquote>🫙 SMTP-аккаунтов пока нет</blockquote>\n"
+    "\n"
+    "➕ <i>жми «SMTP-аккаунт» — добавь ящик, с которого пойдут письма</i>"
+)
+
+MAIL_ASK_HOST = (
+    "✉️ <b>SMTP-аккаунт</b>\n"
+    "<i>шаг 1/6 — хост</i>\n"
+    "\n"
+    "Адрес SMTP-сервера без порта.\n"
+    "\n"
+    "<blockquote>💡 например · <code>smtp.gmail.com</code> · "
+    "<code>smtp.yandex.ru</code> · <code>smtp.mail.ru</code></blockquote>"
+)
+
+MAIL_BAD_HOST = "⚠️ хост не похож на домен: дай адрес вида <code>smtp.example.com</code>"
+
+MAIL_ASK_PORT = (
+    "✉️ <b>SMTP-аккаунт</b>\n"
+    "<i>шаг 2/6 — порт</i>\n"
+    "\n"
+    "Порт SMTP-сервера — число от 1 до 65535.\n"
+    "\n"
+    "<blockquote>💡 обычно · <code>465</code> для SSL · <code>587</code> для STARTTLS</blockquote>"
+)
+
+MAIL_BAD_PORT = "⚠️ нужен порт числом: <code>465</code>, <code>587</code> или <code>25</code>"
+
+MAIL_ASK_LOGIN = (
+    "✉️ <b>SMTP-аккаунт</b>\n"
+    "<i>шаг 3/6 — логин</i>\n"
+    "\n"
+    "Логин SMTP — обычно это полный адрес ящика.\n"
+    "\n"
+    "<blockquote>💡 например · <code>user@example.com</code></blockquote>"
+)
+
+MAIL_ASK_PASSWORD = (
+    "✉️ <b>SMTP-аккаунт</b>\n"
+    "<i>шаг 4/6 — пароль</i>\n"
+    "\n"
+    "Пароль ящика или пароль приложения (для Gmail/Yandex с 2FA — именно "
+    "пароль приложения).\n"
+    "\n"
+    "<blockquote>🔒 сообщение с паролем бот удалит из чата</blockquote>"
+)
+
+MAIL_ASK_SECURE = (
+    "✉️ <b>SMTP-аккаунт</b>\n"
+    "<i>шаг 5/6 — шифрование</i>\n"
+    "\n"
+    "Как соединяться с сервером.\n"
+    "\n"
+    "<blockquote>"
+    "🔐 <b>SSL/TLS</b> — порт 465\n"
+    "🔐 <b>STARTTLS</b> — порт 587\n"
+    "📭 <b>без шифрования</b> — порт 25, только для локального релея"
+    "</blockquote>"
+)
+
+MAIL_ASK_FROM = (
+    "✉️ <b>SMTP-аккаунт</b>\n"
+    "<i>шаг 6/6 — от кого</i>\n"
+    "\n"
+    "Адрес в поле «От кого». Пусто — подставлю логин.\n"
+    "\n"
+    "<blockquote>💡 например · <code>no-reply@example.com</code></blockquote>"
+)
+
+MAIL_ASK_FROM_NAME = (
+    "✉️ <b>SMTP-аккаунт</b>\n"
+    "<i>имя отправителя</i>\n"
+    "\n"
+    "Что показывать в поле «От кого» вместо голого адреса.\n"
+    "\n"
+    "<blockquote>💡 например · <code>Support</code> · <code>Billing</code></blockquote>"
+)
+
+MAIL_BAD_EMAIL = "⚠️ не похоже на адрес: нужен вид <code>name@example.com</code>"
+MAIL_BAD_FROM_NAME = "⚠️ имя отправителя — одной строкой, до 64 символов"
+
+MAIL_ACCOUNT_SAVED = (
+    "✅ <b>SMTP-аккаунт добавлен</b>\n"
+    "\n"
+    "<blockquote>"
+    "🌐 хост · <code>{host}:{port}</code>\n"
+    "🔐 шифрование · <b>{secure}</b>\n"
+    "👤 логин · <code>{login}</code>\n"
+    "📨 от кого · {sender}\n"
+    "🆔 id · <code>{id}</code>"
+    "</blockquote>\n"
+    "\n"
+    "🧪 <i>жми «Тест-письмо» — проверю ящик до рассылки</i>"
+)
+
+MAIL_ACCOUNT_CARD = (
+    "✉️ <b>SMTP-аккаунт</b>\n"
+    "\n"
+    "<blockquote>"
+    "🌐 хост · <code>{host}:{port}</code>\n"
+    "🔐 шифрование · <b>{secure}</b>\n"
+    "👤 логин · <code>{login}</code>\n"
+    "🔑 пароль · <code>{masked}</code>\n"
+    "📨 от кого · {sender}\n"
+    "🆔 id · <code>{id}</code>"
+    "</blockquote>\n"
+    "\n"
+    "🧪 <i>тест пришлёт письмо на твой ящик</i>"
+)
+
+MAIL_ACCOUNT_DELETED = "🗑 SMTP-аккаунт удалён"
+
+MAIL_TEST_SENDING = "🧪 <i>шлю тестовое письмо на {to}…</i>"
+MAIL_TEST_OK = "✅ <b>Тест прошёл</b>\n\n<blockquote>📬 письмо ушло на <code>{to}</code></blockquote>"
+MAIL_TEST_FAIL = "⚠️ <b>Тест не прошёл</b>\n\n<blockquote><code>{error}</code></blockquote>"
+
+MAIL_NEW_ACCOUNT_NEEDED = "✉️ сначала добавь SMTP-аккаунт"
+
+MAIL_PICK_ACCOUNT = (
+    "📝 <b>Новая рассылка</b>\n"
+    "<i>шаг 1/5 — с какого аккаунта</i>\n"
+    "\n"
+    "👇 выбери SMTP-аккаунт отправителя"
+)
+
+MAIL_ASK_SUBJECT = (
+    "📝 <b>Новая рассылка</b>\n"
+    "<i>шаг 2/5 — тема письма</i>\n"
+    "\n"
+    "Тема — одной строкой.\n"
+    "\n"
+    "<blockquote>💡 например · <code>Invoice #4821 — payment reminder</code></blockquote>"
+)
+
+MAIL_ASK_BODY = (
+    "📝 <b>Новая рассылка</b>\n"
+    "<i>шаг 3/5 — текст письма</i>\n"
+    "\n"
+    "Пришли текст письма одним сообщением. Переносы строк сохранятся, "
+    "ссылки в HTML-версии станут кликабельными.\n"
+    "\n"
+    "<blockquote>📎 если это готовый текст — вставляй как есть</blockquote>"
+)
+
+MAIL_ASK_RECIPIENTS = (
+    "📝 <b>Новая рассылка</b>\n"
+    "<i>шаг 4/5 — получатели</i>\n"
+    "\n"
+    "Пришли адреса одним сообщением или .txt-файлом — по одному в строке, "
+    "через запятую или как угодно, я вытащу все.\n"
+    "\n"
+    "<blockquote>⚖️ лимит · <b>{limit}</b> адресов на кампанию\n"
+    "🧹 дубли уберу сам</blockquote>"
+)
+
+MAIL_RECIPIENTS_BAD = "⚠️ получатели не разобраны: не нашлось ни одного адреса вида <code>name@example.com</code>"
+MAIL_RECIPIENTS_TOO_BIG = "⚠️ файл получателей больше 2 МБ — пришли список частями"
+MAIL_BAD_FILE = "📎 нужен .txt-файл документом или текст сообщением"
+
+MAIL_CONFIRM = (
+    "📝 <b>Проверь рассылку</b>\n"
+    "\n"
+    "<blockquote>"
+    "✉️ аккаунт · <code>{account}</code>\n"
+    "📨 тема · <b>{subject}</b>\n"
+    "👥 получателей · <b>{count}</b>{trimmed}\n"
+    "📝 текст · {preview}"
+    "</blockquote>\n"
+    "\n"
+    "👇 жми «Отправить» — письма пойдут по списку с паузой <b>{delay}</b> c"
+)
+
+MAIL_CONFIRM_TRIMMED = " <i>(отрезано от {total})</i>"
+
+MAIL_SENDING = (
+    "⏳ <b>Рассылка идёт</b>\n"
+    "\n"
+    "<blockquote>"
+    "📨 тема · <b>{subject}</b>\n"
+    "📊 отправлено · <b>{sent}</b> из <b>{total}</b>\n"
+    "⚠️ ошибок · <b>{failed}</b>"
+    "</blockquote>"
+)
+
+MAIL_DONE = (
+    "✅ <b>Рассылка завершена</b>\n"
+    "\n"
+    "<blockquote>"
+    "🎯 <b>{total}</b> получателей\n"
+    "📬 дошло · <b>{sent}</b>\n"
+    "⚠️ не дошло · <b>{failed}</b>\n"
+    "🧾 кампания · <code>#{campaign}</code>"
+    "</blockquote>\n"
+    "\n"
+    "🕘 <i>итог сохранён в истории</i>"
+)
+
+MAIL_STOPPED = (
+    "⏹ <b>Рассылка остановлена</b>\n"
+    "\n"
+    "<blockquote>"
+    "📬 дошло · <b>{sent}</b> из <b>{total}</b>\n"
+    "⚠️ ошибок · <b>{failed}</b>\n"
+    "🧾 кампания · <code>#{campaign}</code>"
+    "</blockquote>"
+)
+
+MAIL_HISTORY_HEAD = (
+    "🕘 <b>История рассылок</b>\n"
+    "<i>последние {count} кампаний</i>\n"
+    "\n"
+)
+MAIL_HISTORY_EMPTY = (
+    "🕘 <b>История рассылок</b>\n"
+    "\n"
+    "<blockquote>🫙 кампаний ещё не было</blockquote>"
+)
+MAIL_HISTORY_LINE = (
+    "<blockquote>"
+    "📨 <b>{subject}</b>\n"
+    "📊 дошло · {sent}/{total} · ⚠️ {failed}\n"
+    "🕒 {when} · 🧾 <code>#{id}</code>"
+    "</blockquote>"
+)
+MAIL_STALE = "🕸 кнопка устарела — открой мейлер заново"
+
 # Shared -----------------------------------------------------------------
 
 CANCELLED = "✖️ отменено"

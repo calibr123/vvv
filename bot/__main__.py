@@ -353,6 +353,7 @@ async def main() -> None:
         handlers.invoice.router,
         handlers.merge.router,
         handlers.logs.router,
+        handlers.mailer.router,
         handlers.mm.router,
         handlers.snapshot.router,
         handlers.users.router,
@@ -413,6 +414,7 @@ async def main() -> None:
                     BotCommand(command="restore", description="Как восстановить базу"),
                     BotCommand(command="check", description="Создать чек на выплату"),
                     BotCommand(command="invoice", description="Инвойс-чек по шагам"),
+                    BotCommand(command="mailer", description="Мейлер: SMTP и рассылки"),
                     BotCommand(command="wallets", description="Кошельки для зачисления"),
                 ]
             )
