@@ -541,14 +541,19 @@ def mailer_providers() -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def mailer_menu(accounts) -> InlineKeyboardMarkup:
-    """Main mailer screen: every account opens its own card."""
+def mailer_menu(accounts, is_admin: bool = False) -> InlineKeyboardMarkup:
+    """Main mailer screen: every account opens its own card.
+
+    Workers see the shared admin pool and can start a campaign, but the
+    add-account button only exists for admins.
+    """
     builder = InlineKeyboardBuilder()
     for row in accounts:
         _add(builder, _mail_row_label(row), callback_data=f"mail:acc:{row['id']}")
     if accounts:
         _add(builder, "📝  Новая рассылка", "primary", callback_data="mail:new")
-    _add(builder, "➕  Аккаунт", "success", callback_data="mail:add")
+    if is_admin:
+        _add(builder, "➕  Аккаунт", "success", callback_data="mail:add")
     if accounts:
         _add(builder, "🕘  История", callback_data="mail:hist")
     _add(builder, BACK, callback_data="menu:main")
@@ -556,10 +561,11 @@ def mailer_menu(accounts) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def mailer_account_card(account_id: int) -> InlineKeyboardMarkup:
+def mailer_account_card(account_id: int, is_admin: bool = True) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    _add(builder, "🧪  Тест-письмо", "primary", callback_data=f"mail:test:{account_id}")
-    _add(builder, "🗑  Удалить", "danger", callback_data=f"mail:accdel:{account_id}")
+    if is_admin:
+        _add(builder, "🧪  Тест-письмо", "primary", callback_data=f"mail:test:{account_id}")
+        _add(builder, "🗑  Удалить", "danger", callback_data=f"mail:accdel:{account_id}")
     _add(builder, MAIL_BACK, callback_data="menu:mailer")
     builder.adjust(1)
     return builder.as_markup()

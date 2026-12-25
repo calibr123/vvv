@@ -882,6 +882,47 @@ class Database:
         await cursor.close()
         return deleted
 
+    # Shared pool: accounts added by admins. Workers may pick one to send a
+    # campaign but cannot add, test or delete an account of their own.
+
+    async def list_mail_accounts_shared(self, admin_ids: Sequence[int]) -> list[aiosqlite.Row]:
+        ids = [int(i) for i in admin_ids]
+        if not ids:
+            return []
+        marks = ",".join("?" for _ in ids)
+        return await self.fetchall(
+            f"SELECT * FROM mail_accounts WHERE owner IN ({marks}) ORDER BY id DESC",
+            ids,
+        )
+
+    async def get_mail_account_shared(
+        self, account_id: int, admin_ids: Sequence[int]
+    ) -> aiosqlite.Row | None:
+        ids = [int(i) for i in admin_ids]
+        if not ids:
+            return None
+        marks = ",".join("?" for _ in ids)
+        return await self.fetchone(
+            f"SELECT * FROM mail_accounts WHERE id = ? AND owner IN ({marks})",
+            [int(account_id), *ids],
+        )
+
+    async def del_mail_account_shared(
+        self, account_id: int, admin_ids: Sequence[int]
+    ) -> bool:
+        ids = [int(i) for i in admin_ids]
+        if not ids:
+            return False
+        marks = ",".join("?" for _ in ids)
+        cursor = await self.db.execute(
+            f"DELETE FROM mail_accounts WHERE id = ? AND owner IN ({marks})",
+            [int(account_id), *ids],
+        )
+        await self.db.commit()
+        deleted = cursor.rowcount > 0
+        await cursor.close()
+        return deleted
+
     async def add_mail_campaign(
         self,
         owner: int,

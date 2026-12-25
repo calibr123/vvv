@@ -11,8 +11,10 @@ Two wizards share the screen:
   the handler: one worker thread per letter, a fixed pause between letters,
   and a Stop button that wins at the next address.
 
-Every value a person typed is escaped before it lands in a bot message; the
-account list and campaign history are filtered by owner.
+Every value a person typed is escaped before it lands in a bot message. Admins
+add, test and delete accounts; the accounts of every admin in ADMIN_IDS form a
+shared pool that any approved worker can pick for their own campaign. Campaign
+history is filtered by owner.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
 from bot import keyboards, texts, ui
+from bot.config import Settings
 from bot.db import Database
 from bot.services import mailer as mail_svc
 from bot.services.mailer import (
@@ -133,15 +136,30 @@ def _account_card(row) -> str:
     )
 
 
+def _pool(settings: Settings, owner: int) -> tuple[int, ...]:
+    """Admin accounts a user may send from. Solo install (no ADMIN_IDS):
+    everyone is an admin and the pool is their own rows."""
+    return tuple(int(i) for i in settings.admin_ids) or (int(owner),)
+
+
 async def show_menu(
-    message: Message, db: Database, owner: int, *, note: str = ""
+    message: Message,
+    db: Database,
+    owner: int,
+    *,
+    settings: Settings,
+    is_admin: bool,
+    note: str = "",
 ) -> None:
-    accounts = await db.list_mail_accounts(owner)
-    head = texts.MAIL_INTRO if accounts else texts.MAIL_EMPTY
+    accounts = await db.list_mail_accounts_shared(_pool(settings, owner))
+    if accounts:
+        head = texts.MAIL_INTRO
+    else:
+        head = texts.MAIL_EMPTY if is_admin else texts.MAIL_EMPTY_WORKER
     await ui.show(
         message,
         head + (f"\n\n{note}" if note else ""),
-        keyboards.mailer_menu(accounts),
+        keyboards.mailer_menu(accounts, is_admin=is_admin),
     )
 
 
@@ -150,23 +168,40 @@ async def show_menu(
 
 @router.callback_query(F.data == "menu:mailer")
 async def handle_menu(
-    call: CallbackQuery, state: FSMContext, db: Database
+    call: CallbackQuery,
+    state: FSMContext,
+    db: Database,
+    settings: Settings,
+    is_admin: bool,
 ) -> None:
     await state.clear()
-    await show_menu(call.message, db, call.from_user.id)
+    await show_menu(
+        call.message, db, call.from_user.id, settings=settings, is_admin=is_admin
+    )
     await call.answer()
 
 
 @router.message(Command("mailer"))
 async def handle_command(
-    message: Message, state: FSMContext, db: Database
+    message: Message,
+    state: FSMContext,
+    db: Database,
+    settings: Settings,
+    is_admin: bool,
 ) -> None:
     await state.clear()
-    await show_menu(message, db, message.from_user.id)
+    await show_menu(
+        message, db, message.from_user.id, settings=settings, is_admin=is_admin
+    )
 
 
 @router.callback_query(F.data == "mail:add")
-async def start_account(call: CallbackQuery, state: FSMContext) -> None:
+async def start_account(
+    call: CallbackQuery, state: FSMContext, is_admin: bool
+) -> None:
+    if not is_admin:
+        await call.answer(texts.MAIL_ADMIN_ONLY, show_alert=True)
+        return
     await state.clear()
     await state.set_state(MailAccountForm.provider)
     await ui.show(call.message, texts.MAIL_ASK_PROVIDER, keyboards.mailer_providers())
@@ -174,7 +209,12 @@ async def start_account(call: CallbackQuery, state: FSMContext) -> None:
 
 
 @router.callback_query(F.data.startswith("mail:prov:"))
-async def choose_provider(call: CallbackQuery, state: FSMContext) -> None:
+async def choose_provider(
+    call: CallbackQuery, state: FSMContext, is_admin: bool
+) -> None:
+    if not is_admin:
+        await call.answer(texts.MAIL_ADMIN_ONLY, show_alert=True)
+        return
     mode = (call.data or "").split(":", 2)[2]
     if mode == "smtp":
         await state.set_state(MailAccountForm.host)
@@ -236,14 +276,14 @@ async def step_api_from(message: Message, state: FSMContext) -> None:
 
 @router.message(MailAccountForm.api_name)
 async def step_api_name(
-    message: Message, state: FSMContext, db: Database
+    message: Message, state: FSMContext, db: Database, settings: Settings
 ) -> None:
     value = clean_header(message.text or "")[:64]
     if not value:
         await message.answer(texts.MAIL_BAD_FROM_NAME)
         return
     await state.update_data(from_name=value)
-    await _finish_account(message, state, db, message.from_user.id)
+    await _finish_account(message, state, db, message.from_user.id, settings)
 
 
 @router.message(MailAccountForm.host)
@@ -339,26 +379,32 @@ async def step_from_email(message: Message, state: FSMContext) -> None:
 
 
 @router.callback_query(F.data == "mail:skip:name")
-async def skip_name(call: CallbackQuery, state: FSMContext, db: Database) -> None:
+async def skip_name(
+    call: CallbackQuery, state: FSMContext, db: Database, settings: Settings
+) -> None:
     await state.update_data(from_name="")
-    await _finish_account(call.message, state, db, call.from_user.id)
+    await _finish_account(call.message, state, db, call.from_user.id, settings)
     await call.answer()
 
 
 @router.message(MailAccountForm.from_name)
 async def step_from_name(
-    message: Message, state: FSMContext, db: Database
+    message: Message, state: FSMContext, db: Database, settings: Settings
 ) -> None:
     value = clean_header(message.text or "")[:64]
     if not value:
         await message.answer(texts.MAIL_BAD_FROM_NAME)
         return
     await state.update_data(from_name=value)
-    await _finish_account(message, state, db, message.from_user.id)
+    await _finish_account(message, state, db, message.from_user.id, settings)
 
 
 async def _finish_account(
-    message: Message, state: FSMContext, db: Database, owner: int
+    message: Message,
+    state: FSMContext,
+    db: Database,
+    owner: int,
+    settings: Settings,
 ) -> None:
     data = await state.get_data()
     provider = data.get("provider", "smtp")
@@ -372,7 +418,14 @@ async def _finish_account(
         login = data.get("from_email") or data.get("login", "")
         if not host or not login or not data.get("password"):
             await state.clear()
-            await show_menu(message, db, owner, note="⚠️ данные аккаунта потерялись — начни заново")
+            await show_menu(
+                message,
+                db,
+                owner,
+                settings=settings,
+                is_admin=True,
+                note="⚠️ данные аккаунта потерялись — начни заново",
+            )
             return
         port = 443
         account_id = await db.add_mail_account(
@@ -397,7 +450,14 @@ async def _finish_account(
         port = int(data.get("port") or 0)
         if not host or not port:
             await state.clear()
-            await show_menu(message, db, owner, note="⚠️ данные аккаунта потерялись — начни заново")
+            await show_menu(
+                message,
+                db,
+                owner,
+                settings=settings,
+                is_admin=True,
+                note="⚠️ данные аккаунта потерялись — начни заново",
+            )
             return
         account_id = await db.add_mail_account(
             owner,
@@ -424,20 +484,41 @@ async def _finish_account(
 
 
 @router.callback_query(F.data.startswith("mail:acc:"))
-async def show_account(call: CallbackQuery, db: Database) -> None:
+async def show_account(
+    call: CallbackQuery,
+    db: Database,
+    settings: Settings,
+    is_admin: bool,
+) -> None:
     account_id = _int_tail(call.data)
-    row = await db.get_mail_account(account_id, call.from_user.id)
+    row = await db.get_mail_account_shared(
+        account_id, _pool(settings, call.from_user.id)
+    )
     if row is None:
         await call.answer(texts.MAIL_STALE, show_alert=True)
         return
-    await ui.show(call.message, _account_card(row), keyboards.mailer_account_card(account_id))
+    await ui.show(
+        call.message,
+        _account_card(row),
+        keyboards.mailer_account_card(account_id, is_admin=is_admin),
+    )
     await call.answer()
 
 
 @router.callback_query(F.data.startswith("mail:test:"))
-async def test_account(call: CallbackQuery, db: Database) -> None:
+async def test_account(
+    call: CallbackQuery,
+    db: Database,
+    settings: Settings,
+    is_admin: bool,
+) -> None:
+    if not is_admin:
+        await call.answer(texts.MAIL_ADMIN_ONLY, show_alert=True)
+        return
     account_id = _int_tail(call.data)
-    row = await db.get_mail_account(account_id, call.from_user.id)
+    row = await db.get_mail_account_shared(
+        account_id, _pool(settings, call.from_user.id)
+    )
     if row is None:
         await call.answer(texts.MAIL_STALE, show_alert=True)
         return
@@ -460,14 +541,32 @@ async def test_account(call: CallbackQuery, db: Database) -> None:
 
 
 @router.callback_query(F.data.startswith("mail:accdel:"))
-async def delete_account(call: CallbackQuery, db: Database, state: FSMContext) -> None:
+async def delete_account(
+    call: CallbackQuery,
+    db: Database,
+    state: FSMContext,
+    settings: Settings,
+    is_admin: bool,
+) -> None:
+    if not is_admin:
+        await call.answer(texts.MAIL_ADMIN_ONLY, show_alert=True)
+        return
     account_id = _int_tail(call.data)
-    deleted = await db.del_mail_account(account_id, call.from_user.id)
+    deleted = await db.del_mail_account_shared(
+        account_id, _pool(settings, call.from_user.id)
+    )
     if not deleted:
         await call.answer(texts.MAIL_STALE, show_alert=True)
         return
     await state.clear()
-    await show_menu(call.message, db, call.from_user.id, note=texts.MAIL_ACCOUNT_DELETED)
+    await show_menu(
+        call.message,
+        db,
+        call.from_user.id,
+        settings=settings,
+        is_admin=is_admin,
+        note=texts.MAIL_ACCOUNT_DELETED,
+    )
     await call.answer("Удалён")
 
 
@@ -483,11 +582,20 @@ def _int_tail(data: str | None) -> int:
 
 @router.callback_query(F.data == "mail:new")
 async def start_campaign(
-    call: CallbackQuery, state: FSMContext, db: Database
+    call: CallbackQuery,
+    state: FSMContext,
+    db: Database,
+    settings: Settings,
+    is_admin: bool,
 ) -> None:
-    accounts = await db.list_mail_accounts(call.from_user.id)
+    accounts = await db.list_mail_accounts_shared(
+        _pool(settings, call.from_user.id)
+    )
     if not accounts:
-        await call.answer(texts.MAIL_NEW_ACCOUNT_NEEDED, show_alert=True)
+        await call.answer(
+            texts.MAIL_NEW_ACCOUNT_NEEDED if is_admin else texts.MAIL_NEW_ACCOUNT_NEEDED_WORKER,
+            show_alert=True,
+        )
         return
     await state.clear()
     await state.set_state(MailCampaignForm.account)
@@ -499,10 +607,15 @@ async def start_campaign(
 
 @router.callback_query(F.data.startswith("mail:pick:"))
 async def pick_account(
-    call: CallbackQuery, state: FSMContext, db: Database
+    call: CallbackQuery,
+    state: FSMContext,
+    db: Database,
+    settings: Settings,
 ) -> None:
     account_id = _int_tail(call.data)
-    row = await db.get_mail_account(account_id, call.from_user.id)
+    row = await db.get_mail_account_shared(
+        account_id, _pool(settings, call.from_user.id)
+    )
     if row is None:
         await call.answer(texts.MAIL_STALE, show_alert=True)
         return
@@ -603,11 +716,16 @@ async def _show_confirm(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(F.data == "mail:go")
 async def run_campaign(
-    call: CallbackQuery, state: FSMContext, db: Database
+    call: CallbackQuery,
+    state: FSMContext,
+    db: Database,
+    settings: Settings,
 ) -> None:
     data = await state.get_data()
     account_id = int(data.get("account_id") or 0)
-    account = await db.get_mail_account(account_id, call.from_user.id)
+    account = await db.get_mail_account_shared(
+        account_id, _pool(settings, call.from_user.id)
+    )
     if account is None:
         await call.answer(texts.MAIL_STALE, show_alert=True)
         return

@@ -816,6 +816,58 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     assert not any("Авто-отрабочик" in t for t in bot.texts), "refinery opened to non-admin"
     await feed(callback(bot, "ref:toggle:enabled", panel, user_id=2))
 
+    print("-- мейлер: общий пул админа, воркер шлёт со своих рук, но не добавляет --")
+    shared_id = await db.add_mail_account(
+        1, "smtp.shared.test", 465, "ssl", "shared@example.com", "pw", "", ""
+    )
+    bot.texts.clear()
+    bot.markups.clear()
+    await feed(callback(bot, "menu:mailer", stranger_panel, user_id=2))
+    assert any("Мейлер" in t for t in bot.texts), bot.texts
+    worker_menu = next((m for m in reversed(bot.markups) if m is not None), None)
+    worker_cbs = [
+        b.callback_data for row in worker_menu.inline_keyboard for b in row
+    ]
+    assert "mail:new" in worker_cbs, worker_cbs
+    assert "mail:add" not in worker_cbs, "worker got the add-account button"
+
+    sent_before = len(sent_mail)
+    await feed(callback(bot, "mail:add", stranger_panel, user_id=2))
+    await feed(callback(bot, "mail:prov:smtp", stranger_panel, user_id=2))
+    assert any("почты добавляет" in t for t in bot.texts), bot.texts
+    await feed(callback(bot, f"mail:test:{shared_id}", stranger_panel, user_id=2))
+    assert len(sent_mail) == sent_before, "worker triggered a test letter"
+    await feed(callback(bot, f"mail:accdel:{shared_id}", stranger_panel, user_id=2))
+    assert await db.get_mail_account(shared_id, 1) is not None, "worker deleted admin account"
+
+    bot.markups.clear()
+    await feed(callback(bot, f"mail:acc:{shared_id}", stranger_panel, user_id=2))
+    card = next((m for m in reversed(bot.markups) if m is not None), None)
+    card_cbs = [b.callback_data for row in card.inline_keyboard for b in row]
+    assert f"mail:test:{shared_id}" not in card_cbs, card_cbs
+    assert f"mail:accdel:{shared_id}" not in card_cbs, card_cbs
+
+    await feed(callback(bot, "mail:new", stranger_panel, user_id=2))
+    await feed(callback(bot, f"mail:pick:{shared_id}", stranger_panel, user_id=2))
+    await feed(text_update(bot, "Worker notice", user_id=2))
+    await feed(text_update(bot, "Hello from a worker.", user_id=2))
+    await feed(text_update(bot, "c@x.com, d@x.com", user_id=2))
+    await feed(callback(bot, "mail:go", stranger_panel, user_id=2))
+    sent_worker = sent_mail[sent_before:]
+    assert len(sent_worker) == 2, sent_worker
+    assert all(m[0] == "smtp.shared.test" for m in sent_worker)
+    assert {m[1] for m in sent_worker} == {"c@x.com", "d@x.com"}
+    worker_hist = await db.list_mail_campaigns(2, 5)
+    assert worker_hist and worker_hist[0]["sent"] == 2, worker_hist
+
+    await feed(callback(bot, f"mail:accdel:{shared_id}", panel, user_id=1))
+    assert await db.get_mail_account(shared_id, 1) is None
+    bot.texts.clear()
+    await feed(callback(bot, "menu:mailer", stranger_panel, user_id=2))
+    assert any("попроси админа" in t for t in bot.texts), bot.texts
+    await feed(callback(bot, "mail:new", stranger_panel, user_id=2))
+    assert any("попроси админа" in t for t in bot.texts), bot.texts
+
     print("-- отклонение и повторная заявка --")
     await db.request_access(3, "third", "third user")
     bot.delivered_to.clear()

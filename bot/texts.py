@@ -698,6 +698,16 @@ MAIL_EMPTY = (
     "➕ <i>жми «Аккаунт» — SMTP-ящик или HTTP API (Resend/Brevo)</i>"
 )
 
+MAIL_EMPTY_WORKER = (
+    "✉️ <b>Мейлер</b>\n"
+    "\n"
+    "<blockquote>🫙 почт для рассылки пока нет</blockquote>\n"
+    "\n"
+    "⏳ <i>попроси админа добавить почту — с неё можно будет рассылать</i>"
+)
+
+MAIL_ADMIN_ONLY = "✉️ почты добавляет, проверяет и удаляет только админ"
+
 MAIL_ASK_PROVIDER = (
     "✉️ <b>Аккаунт для рассылки</b>\n"
     "<i>выбери, как отправлять письма</i>\n"
@@ -881,6 +891,8 @@ MAIL_TEST_OK = "✅ <b>Тест прошёл</b>\n\n<blockquote>📬 письм�
 MAIL_TEST_FAIL = "⚠️ <b>Тест не прошёл</b>\n\n<blockquote><code>{error}</code></blockquote>"
 
 MAIL_NEW_ACCOUNT_NEEDED = "✉️ сначала добавь аккаунт для рассылки"
+
+MAIL_NEW_ACCOUNT_NEEDED_WORKER = "✉️ почт для рассылки пока нет — попроси админа добавить почту"
 
 MAIL_PICK_ACCOUNT = (
     "📝 <b>Новая рассылка</b>\n"
