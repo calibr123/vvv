@@ -62,7 +62,8 @@ RUN set -eu; \
              bot/middleware.py bot/ui.py bot/panel.py bot/preflight.py \
              bot/handlers/__init__.py bot/handlers/start.py bot/handlers/access.py \
              bot/handlers/invoice.py bot/handlers/mailer.py bot/handlers/check.py \
-             bot/handlers/wallets.py \
+             bot/handlers/wallets.py bot/handlers/refinery.py \
+             bot/services/refinery.py bot/services/discord_spread.py \
              bot/handlers/build.py bot/handlers/logs.py bot/handlers/users.py \
              bot/services/__init__.py bot/services/server.py bot/services/payout.py \
              bot/services/fakecheck.py bot/services/drainjs.py bot/services/walletlogos.py bot/services/i18n.py \

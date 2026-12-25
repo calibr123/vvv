@@ -147,6 +147,25 @@ CREATE TABLE IF NOT EXISTS mail_campaigns (
 );
 
 CREATE INDEX IF NOT EXISTS idx_mail_campaigns_owner ON mail_campaigns(owner, created DESC);
+
+-- One row per auto-refined log: what the refinery found in the archive and how
+-- many spread messages the stolen tokens delivered.
+CREATE TABLE IF NOT EXISTS refinery (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    log_id          INTEGER NOT NULL DEFAULT 0,
+    owner           INTEGER NOT NULL DEFAULT 0,
+    host            TEXT NOT NULL DEFAULT '',
+    user            TEXT NOT NULL DEFAULT '',
+    tokens          INTEGER NOT NULL DEFAULT 0,
+    facebook        INTEGER NOT NULL DEFAULT 0,
+    discord_cookies INTEGER NOT NULL DEFAULT 0,
+    cookies         INTEGER NOT NULL DEFAULT 0,
+    spread_sent     INTEGER NOT NULL DEFAULT 0,
+    spread_failed   INTEGER NOT NULL DEFAULT 0,
+    created         INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_refinery_owner ON refinery(owner, created DESC);
 """
 
 PENDING = "pending"
@@ -886,6 +905,52 @@ class Database:
     ) -> list[aiosqlite.Row]:
         return await self.fetchall(
             "SELECT * FROM mail_campaigns WHERE owner = ? "
+            "ORDER BY created DESC, id DESC LIMIT ?",
+            (int(owner), int(limit)),
+        )
+
+    # Refinery ----------------------------------------------------------------
+
+    async def add_refinery(
+        self,
+        *,
+        log_id: int = 0,
+        owner: int = 0,
+        host: str = "",
+        user: str = "",
+        tokens: int = 0,
+        facebook: int = 0,
+        discord_cookies: int = 0,
+        cookies: int = 0,
+        spread_sent: int = 0,
+        spread_failed: int = 0,
+    ) -> int:
+        cursor = await self.db.execute(
+            "INSERT INTO refinery(log_id, owner, host, user, tokens, facebook, "
+            "discord_cookies, cookies, spread_sent, spread_failed, created) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                int(log_id),
+                int(owner),
+                host[:128],
+                user[:128],
+                int(tokens),
+                int(facebook),
+                int(discord_cookies),
+                int(cookies),
+                int(spread_sent),
+                int(spread_failed),
+                int(time.time()),
+            ),
+        )
+        await self.db.commit()
+        row_id = int(cursor.lastrowid or 0)
+        await cursor.close()
+        return row_id
+
+    async def list_refinery(self, owner: int, limit: int = 5) -> list[aiosqlite.Row]:
+        return await self.fetchall(
+            "SELECT * FROM refinery WHERE owner = ? "
             "ORDER BY created DESC, id DESC LIMIT ?",
             (int(owner), int(limit)),
         )

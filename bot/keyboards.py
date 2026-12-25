@@ -82,6 +82,7 @@ def main_menu(is_admin: bool = False, pending: int = 0) -> InlineKeyboardMarkup:
         badge = f"👥  Доступ · {pending}" if pending else "👥  Доступ"
         _add(builder, badge, callback_data="menu:access")
         _add(builder, "🛡  Юзеры", callback_data="menu:users")
+        _add(builder, "🧪  Отрабочик", callback_data="menu:refinery")
 
     builder.adjust(2, 2, 2, 2)
     return builder.as_markup()
@@ -587,6 +588,28 @@ def mailer_confirm() -> InlineKeyboardMarkup:
 def mailer_progress() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     _add(builder, "⏹  Остановить", "danger", callback_data="mail:stop")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def refinery_menu(enabled: bool, spread: bool) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(
+        builder,
+        f"🤖  Авто-отработка · {'вкл' if enabled else 'выкл'}",
+        "success" if enabled else None,
+        callback_data="ref:toggle:enabled",
+    )
+    _add(
+        builder,
+        f"📣  Рассылка · {'вкл' if spread else 'выкл'}",
+        "success" if spread else None,
+        callback_data="ref:toggle:spread",
+    )
+    _add(builder, "💬  Текст рассылки", callback_data="ref:text")
+    _add(builder, "🔗  Ссылка", callback_data="ref:link")
+    _add(builder, "👥  Лимит на токен", callback_data="ref:limit")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 

