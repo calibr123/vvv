@@ -513,17 +513,42 @@ def invoice_created(check_id: str, link: str) -> InlineKeyboardMarkup:
 
 
 MAIL_BACK = "⬅️  К мейлеру"
+MAIL_PROVIDER_ICONS = {"smtp": "✉️", "resend": "⚡", "brevo": "📮"}
+MAIL_PROVIDER_LABELS = {"smtp": "SMTP", "resend": "Resend API", "brevo": "Brevo API"}
+
+
+def _mail_provider(row) -> str:
+    try:
+        return row["provider"] or "smtp"
+    except (KeyError, IndexError):
+        return "smtp"
+
+
+def _mail_row_label(row) -> str:
+    provider = _mail_provider(row)
+    who = row["from_email"] or row["username"] or row["host"]
+    where = row["host"] if provider == "smtp" else MAIL_PROVIDER_LABELS.get(provider, provider)
+    return f"{MAIL_PROVIDER_ICONS.get(provider, '✉️')}  {where} · {who}"
+
+
+def mailer_providers() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(builder, "📡  SMTP · свой ящик", callback_data="mail:prov:smtp")
+    _add(builder, "⚡  Resend API", callback_data="mail:prov:resend")
+    _add(builder, "📮  Brevo API", callback_data="mail:prov:brevo")
+    _add(builder, CANCEL, callback_data="menu:mailer")
+    builder.adjust(1)
+    return builder.as_markup()
 
 
 def mailer_menu(accounts) -> InlineKeyboardMarkup:
-    """Main mailer screen: every SMTP account opens its own card."""
+    """Main mailer screen: every account opens its own card."""
     builder = InlineKeyboardBuilder()
     for row in accounts:
-        who = row["from_email"] or row["username"] or row["host"]
-        _add(builder, f"✉️  {row['host']} · {who}", callback_data=f"mail:acc:{row['id']}")
+        _add(builder, _mail_row_label(row), callback_data=f"mail:acc:{row['id']}")
     if accounts:
         _add(builder, "📝  Новая рассылка", "primary", callback_data="mail:new")
-    _add(builder, "➕  SMTP-аккаунт", "success", callback_data="mail:add")
+    _add(builder, "➕  Аккаунт", "success", callback_data="mail:add")
     if accounts:
         _add(builder, "🕘  История", callback_data="mail:hist")
     _add(builder, BACK, callback_data="menu:main")
@@ -544,8 +569,7 @@ def mailer_accounts(accounts) -> InlineKeyboardMarkup:
     """Account picker for a new campaign."""
     builder = InlineKeyboardBuilder()
     for row in accounts:
-        who = row["from_email"] or row["username"] or row["host"]
-        _add(builder, f"✉️  {row['host']} · {who}", callback_data=f"mail:pick:{row['id']}")
+        _add(builder, _mail_row_label(row), callback_data=f"mail:pick:{row['id']}")
     _add(builder, CANCEL, callback_data="menu:mailer")
     builder.adjust(1)
     return builder.as_markup()

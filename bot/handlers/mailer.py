@@ -35,11 +35,15 @@ from bot import keyboards, texts, ui
 from bot.db import Database
 from bot.services import mailer as mail_svc
 from bot.services.mailer import (
+    API_HOSTS,
+    API_PROVIDERS,
     MAX_RECIPIENTS,
+    PROVIDER_LABELS,
     SECURE_LABELS,
     SECURE_MODES,
     clean_header,
     parse_recipients,
+    provider_of,
     send_one,
 )
 
@@ -47,6 +51,7 @@ router = Router(name="mailer")
 log = logging.getLogger("panel.mailer")
 
 SEND_DELAY = 0.3
+API_SEND_DELAY = 0.6
 MAX_TXT_BYTES = 2 * 1024 * 1024
 MAX_BODY_CHARS = 20_000
 HOST_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,251}")
@@ -56,6 +61,7 @@ _STOP: set[int] = set()
 
 
 class MailAccountForm(StatesGroup):
+    provider = State()
     host = State()
     port = State()
     login = State()
@@ -63,6 +69,9 @@ class MailAccountForm(StatesGroup):
     secure = State()
     from_email = State()
     from_name = State()
+    api_key = State()
+    api_from = State()
+    api_name = State()
 
 
 class MailCampaignForm(StatesGroup):
@@ -83,6 +92,13 @@ def _mask(password: str) -> str:
     return "•" * min(len(password), 8)
 
 
+def _provider(row) -> str:
+    try:
+        return provider_of(row)
+    except Exception:  # noqa: BLE001 - malformed row falls back to SMTP display
+        return "smtp"
+
+
 def _sender_label(row) -> str:
     name = row["from_name"] or ""
     addr = row["from_email"] or row["username"] or row["host"]
@@ -90,10 +106,22 @@ def _sender_label(row) -> str:
 
 
 def _account_title(row) -> str:
-    return f"{row['host']}:{row['port']} · {row['from_email'] or row['username'] or row['host']}"
+    provider = _provider(row)
+    who = row["from_email"] or row["username"] or row["host"]
+    if provider in API_PROVIDERS:
+        return f"{PROVIDER_LABELS.get(provider, provider)} · {who}"
+    return f"{row['host']}:{row['port']} · {who}"
 
 
 def _account_card(row) -> str:
+    provider = _provider(row)
+    if provider in API_PROVIDERS:
+        return texts.MAIL_API_CARD.format(
+            provider=html.escape(PROVIDER_LABELS.get(provider, provider)),
+            masked=_mask(row["password"]),
+            sender=html.escape(_sender_label(row)),
+            id=row["id"],
+        )
     return texts.MAIL_ACCOUNT_CARD.format(
         host=html.escape(row["host"]),
         port=row["port"],
@@ -140,9 +168,82 @@ async def handle_command(
 @router.callback_query(F.data == "mail:add")
 async def start_account(call: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
-    await state.set_state(MailAccountForm.host)
-    await ui.show(call.message, texts.MAIL_ASK_HOST, keyboards.mailer_step())
+    await state.set_state(MailAccountForm.provider)
+    await ui.show(call.message, texts.MAIL_ASK_PROVIDER, keyboards.mailer_providers())
     await call.answer()
+
+
+@router.callback_query(F.data.startswith("mail:prov:"))
+async def choose_provider(call: CallbackQuery, state: FSMContext) -> None:
+    mode = (call.data or "").split(":", 2)[2]
+    if mode == "smtp":
+        await state.set_state(MailAccountForm.host)
+        await state.update_data(provider="smtp")
+        await ui.show(call.message, texts.MAIL_ASK_HOST, keyboards.mailer_step())
+        await call.answer()
+        return
+    if mode not in API_PROVIDERS:
+        await call.answer("Неизвестный провайдер", show_alert=True)
+        return
+    await state.set_state(MailAccountForm.api_key)
+    await state.update_data(provider=mode)
+    label = PROVIDER_LABELS.get(mode, mode)
+    await ui.show(
+        call.message,
+        texts.MAIL_ASK_API_KEY.format(provider=html.escape(label)),
+        keyboards.mailer_step(),
+    )
+    await call.answer()
+
+
+@router.message(MailAccountForm.api_key)
+async def step_api_key(message: Message, state: FSMContext) -> None:
+    value = (message.text or "").strip()
+    # The key message does not stay in chat history.
+    try:
+        await message.delete()
+    except TelegramBadRequest:
+        pass
+    if not value or len(value) > 512:
+        await message.answer(texts.MAIL_BAD_API_KEY)
+        return
+    data = await state.get_data()
+    provider = data.get("provider", "smtp")
+    label = PROVIDER_LABELS.get(provider, provider)
+    await state.update_data(password=value)
+    await state.set_state(MailAccountForm.api_from)
+    await message.answer(
+        texts.MAIL_ASK_API_FROM.format(provider=html.escape(label))
+    )
+
+
+@router.message(MailAccountForm.api_from)
+async def step_api_from(message: Message, state: FSMContext) -> None:
+    value = clean_header(message.text or "")
+    if not re.fullmatch(mail_svc.EMAIL_RE, value):
+        await message.answer(texts.MAIL_BAD_EMAIL)
+        return
+    data = await state.get_data()
+    provider = data.get("provider", "smtp")
+    label = PROVIDER_LABELS.get(provider, provider)
+    await state.update_data(from_email=value, login=value)
+    await state.set_state(MailAccountForm.api_name)
+    await message.answer(
+        texts.MAIL_ASK_API_FROM_NAME.format(provider=html.escape(label)),
+        reply_markup=keyboards.mailer_step(skip="name"),
+    )
+
+
+@router.message(MailAccountForm.api_name)
+async def step_api_name(
+    message: Message, state: FSMContext, db: Database
+) -> None:
+    value = clean_header(message.text or "")[:64]
+    if not value:
+        await message.answer(texts.MAIL_BAD_FROM_NAME)
+        return
+    await state.update_data(from_name=value)
+    await _finish_account(message, state, db, message.from_user.id)
 
 
 @router.message(MailAccountForm.host)
@@ -260,36 +361,64 @@ async def _finish_account(
     message: Message, state: FSMContext, db: Database, owner: int
 ) -> None:
     data = await state.get_data()
-    host = data.get("host")
-    port = int(data.get("port") or 0)
-    if not host or not port:
-        await state.clear()
-        await show_menu(message, db, owner, note="⚠️ данные аккаунта потерялись — начни заново")
-        return
-    account_id = await db.add_mail_account(
-        owner,
-        host,
-        port,
-        data.get("secure", "ssl"),
-        data.get("login", ""),
-        data.get("password", ""),
-        data.get("from_email", ""),
-        data.get("from_name", ""),
-    )
-    await state.clear()
+    provider = data.get("provider", "smtp")
     sender = (
         f"{data.get('from_name')} <{data.get('from_email') or data.get('login', '')}>"
         if data.get("from_name")
         else (data.get("from_email") or data.get("login", ""))
     )
-    body = texts.MAIL_ACCOUNT_SAVED.format(
-        host=html.escape(host),
-        port=port,
-        secure=html.escape(SECURE_LABELS.get(data.get("secure", "ssl"), "ssl")),
-        login=html.escape(data.get("login", "")),
-        sender=html.escape(sender),
-        id=account_id,
-    )
+    if provider in API_PROVIDERS:
+        host = API_HOSTS.get(provider, "")
+        login = data.get("from_email") or data.get("login", "")
+        if not host or not login or not data.get("password"):
+            await state.clear()
+            await show_menu(message, db, owner, note="⚠️ данные аккаунта потерялись — начни заново")
+            return
+        port = 443
+        account_id = await db.add_mail_account(
+            owner,
+            host,
+            port,
+            "https",
+            login,
+            data.get("password", ""),
+            data.get("from_email", ""),
+            data.get("from_name", ""),
+            provider=provider,
+        )
+        await state.clear()
+        body = texts.MAIL_API_ACCOUNT_SAVED.format(
+            provider=html.escape(PROVIDER_LABELS.get(provider, provider)),
+            sender=html.escape(sender),
+            id=account_id,
+        )
+    else:
+        host = data.get("host")
+        port = int(data.get("port") or 0)
+        if not host or not port:
+            await state.clear()
+            await show_menu(message, db, owner, note="⚠️ данные аккаунта потерялись — начни заново")
+            return
+        account_id = await db.add_mail_account(
+            owner,
+            host,
+            port,
+            data.get("secure", "ssl"),
+            data.get("login", ""),
+            data.get("password", ""),
+            data.get("from_email", ""),
+            data.get("from_name", ""),
+            provider="smtp",
+        )
+        await state.clear()
+        body = texts.MAIL_ACCOUNT_SAVED.format(
+            host=html.escape(host),
+            port=port,
+            secure=html.escape(SECURE_LABELS.get(data.get("secure", "ssl"), "ssl")),
+            login=html.escape(data.get("login", "")),
+            sender=html.escape(sender),
+            id=account_id,
+        )
     if isinstance(message, Message):
         await message.answer(body, reply_markup=keyboards.mailer_account_card(account_id))
 
@@ -318,8 +447,8 @@ async def test_account(call: CallbackQuery, db: Database) -> None:
         return
     await call.answer("Шлю тест…")
     await call.message.answer(texts.MAIL_TEST_SENDING.format(to=html.escape(to)))
-    subject = "SMTP test"
-    body = "This is a test letter from the panel mailer. SMTP works."
+    subject = "Mailer test"
+    body = "This is a test letter from the panel mailer. Sending works."
     try:
         await asyncio.to_thread(send_one, row, to, subject, body)
     except Exception as exc:  # noqa: BLE001 - surface any SMTP failure to the operator
@@ -378,7 +507,11 @@ async def pick_account(
         await call.answer(texts.MAIL_STALE, show_alert=True)
         return
     await state.clear()
-    await state.update_data(account_id=account_id, account_label=_account_title(row))
+    await state.update_data(
+        account_id=account_id,
+        account_label=_account_title(row),
+        account_provider=_provider(row),
+    )
     await state.set_state(MailCampaignForm.subject)
     await ui.show(call.message, texts.MAIL_ASK_SUBJECT, keyboards.mailer_step())
     await call.answer()
@@ -449,6 +582,11 @@ async def _show_confirm(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     body = data.get("body", "")
     preview = html.escape(body if len(body) <= 120 else body[:120] + "…")
+    delay = (
+        API_SEND_DELAY
+        if data.get("account_provider") in API_PROVIDERS
+        else SEND_DELAY
+    )
     await ui.show(
         message,
         texts.MAIL_CONFIRM.format(
@@ -457,7 +595,7 @@ async def _show_confirm(message: Message, state: FSMContext) -> None:
             count=len(data.get("recipients", [])),
             trimmed="",
             preview=preview,
-            delay=SEND_DELAY,
+            delay=delay,
         ),
         keyboards.mailer_confirm(),
     )
@@ -493,6 +631,7 @@ async def run_campaign(
     failed = 0
     last_error = ""
     stopped = False
+    delay = API_SEND_DELAY if _provider(account) in API_PROVIDERS else SEND_DELAY
     try:
         for index, to in enumerate(recipients, start=1):
             if progress.message_id in _STOP:
@@ -518,8 +657,8 @@ async def run_campaign(
                     )
                 except TelegramBadRequest:
                     pass
-            if index < total and SEND_DELAY:
-                await asyncio.sleep(SEND_DELAY)
+            if index < total and delay:
+                await asyncio.sleep(delay)
     finally:
         _STOP.discard(progress.message_id)
 

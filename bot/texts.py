@@ -681,7 +681,7 @@ MAIL_INTRO = (
     "<i>SMTP-аккаунты и рассылки с панели</i>\n"
     "\n"
     "<blockquote>"
-    "➕ <b>SMTP-аккаунт</b> — хост, порт, логин, пароль, шифрование\n"
+    "➕ <b>Аккаунт</b> — SMTP или HTTP API: Resend, Brevo\n"
     "📝 <b>Новая рассылка</b> — тема, текст, список адресов\n"
     "🧪 <b>Тест-письмо</b> — проверить аккаунт себе на ящик\n"
     "🕘 <b>История</b> — последние кампании и их счёт"
@@ -693,9 +693,80 @@ MAIL_INTRO = (
 MAIL_EMPTY = (
     "✉️ <b>Мейлер</b>\n"
     "\n"
-    "<blockquote>🫙 SMTP-аккаунтов пока нет</blockquote>\n"
+    "<blockquote>🫙 аккаунтов пока нет</blockquote>\n"
     "\n"
-    "➕ <i>жми «SMTP-аккаунт» — добавь ящик, с которого пойдут письма</i>"
+    "➕ <i>жми «Аккаунт» — SMTP-ящик или HTTP API (Resend/Brevo)</i>"
+)
+
+MAIL_ASK_PROVIDER = (
+    "✉️ <b>Аккаунт для рассылки</b>\n"
+    "<i>выбери, как отправлять письма</i>\n"
+    "\n"
+    "<blockquote>"
+    "📡 <b>SMTP</b> — свой ящик: хост, порт, логин, пароль приложения\n"
+    "⚡ <b>Resend API</b> — HTTPS-API, без SMTP-портов\n"
+    "📮 <b>Brevo API</b> — HTTPS-API, без SMTP-портов"
+    "</blockquote>\n"
+    "\n"
+    "🔌 API ходит через 443 — работает там, где хостинг режет SMTP."
+)
+
+MAIL_ASK_API_KEY = (
+    "⚡ <b>{provider}</b>\n"
+    "<i>шаг 1/3 — API-ключ</i>\n"
+    "\n"
+    "Вставь ключ из личного кабинета {provider}.\n"
+    "\n"
+    "<blockquote>"
+    "🔑 Resend · <code>resend.com/api-keys</code> → Create API Key\n"
+    "🔑 Brevo · <code>app.brevo.com</code> → SMTP & API → API keys\n"
+    "🔒 сообщение с ключом бот удалит из чата"
+    "</blockquote>"
+)
+
+MAIL_ASK_API_FROM = (
+    "⚡ <b>{provider}</b>\n"
+    "<i>шаг 2/3 — адрес отправителя</i>\n"
+    "\n"
+    "С какого адреса уходят письма? Он должен быть подтверждён в {provider} "
+    "(verified domain или verified sender).\n"
+    "\n"
+    "<blockquote>💡 например · <code>no-reply@example.com</code></blockquote>"
+)
+
+MAIL_ASK_API_FROM_NAME = (
+    "⚡ <b>{provider}</b>\n"
+    "<i>шаг 3/3 — имя отправителя</i>\n"
+    "\n"
+    "Что показывать в поле «От кого». Можно пропустить.\n"
+    "\n"
+    "<blockquote>💡 например · <code>Support</code> · <code>Billing</code></blockquote>"
+)
+
+MAIL_BAD_API_KEY = "⚠️ ключ пустой или длиннее 512 символов"
+
+MAIL_API_ACCOUNT_SAVED = (
+    "✅ <b>{provider} — аккаунт добавлен</b>\n"
+    "\n"
+    "<blockquote>"
+    "📨 от кого · {sender}\n"
+    "🆔 id · <code>{id}</code>"
+    "</blockquote>\n"
+    "\n"
+    "🧪 <i>жми «Тест-письмо» — проверю ключ и отправителя</i>"
+)
+
+MAIL_API_CARD = (
+    "⚡ <b>{provider}</b>\n"
+    "\n"
+    "<blockquote>"
+    "🔌 протокол · HTTP API (443)\n"
+    "🔑 ключ · <code>{masked}</code>\n"
+    "📨 от кого · {sender}\n"
+    "🆔 id · <code>{id}</code>"
+    "</blockquote>\n"
+    "\n"
+    "🧪 <i>тест пришлёт письмо на адрес отправителя</i>"
 )
 
 MAIL_ASK_HOST = (
@@ -803,19 +874,19 @@ MAIL_ACCOUNT_CARD = (
     "🧪 <i>тест пришлёт письмо на твой ящик</i>"
 )
 
-MAIL_ACCOUNT_DELETED = "🗑 SMTP-аккаунт удалён"
+MAIL_ACCOUNT_DELETED = "🗑 Аккаунт удалён"
 
 MAIL_TEST_SENDING = "🧪 <i>шлю тестовое письмо на {to}…</i>"
 MAIL_TEST_OK = "✅ <b>Тест прошёл</b>\n\n<blockquote>📬 письмо ушло на <code>{to}</code></blockquote>"
 MAIL_TEST_FAIL = "⚠️ <b>Тест не прошёл</b>\n\n<blockquote><code>{error}</code></blockquote>"
 
-MAIL_NEW_ACCOUNT_NEEDED = "✉️ сначала добавь SMTP-аккаунт"
+MAIL_NEW_ACCOUNT_NEEDED = "✉️ сначала добавь аккаунт для рассылки"
 
 MAIL_PICK_ACCOUNT = (
     "📝 <b>Новая рассылка</b>\n"
     "<i>шаг 1/5 — с какого аккаунта</i>\n"
     "\n"
-    "👇 выбери SMTP-аккаунт отправителя"
+    "👇 выбери аккаунт отправителя"
 )
 
 MAIL_ASK_SUBJECT = (

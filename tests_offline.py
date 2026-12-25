@@ -439,6 +439,7 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     assert any("Мейлер" in t for t in bot.texts), bot.texts
 
     await feed(callback(bot, "mail:add", panel))
+    await feed(callback(bot, "mail:prov:smtp", panel))
     await feed(text_update(bot, "smtp.example.com"))
     await feed(text_update(bot, "465"))
     await feed(text_update(bot, "bot@example.com"))
@@ -480,6 +481,119 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     await feed(callback(bot, f"mail:acc:{account['id']}", panel))
     await feed(callback(bot, f"mail:accdel:{account['id']}", panel))
     assert await db.get_mail_account(account["id"], 1) is None, "account not deleted"
+
+    print("-- мейлер: HTTP API Resend / Brevo --")
+    import json
+    from urllib.error import HTTPError
+
+    from bot.services import mailer as mailer_svc
+
+    api_requests: list[tuple] = []
+
+    class FakeResponse:
+        status = 200
+
+        def __init__(self, body: bytes) -> None:
+            self._body = body
+
+        def read(self) -> bytes:
+            return self._body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=25):  # noqa: ANN001
+        api_requests.append(
+            (
+                req.full_url,
+                {k.lower(): v for k, v in req.header_items()},
+                json.loads(req.data.decode("utf-8")),
+            )
+        )
+        if "resend" in req.full_url:
+            return FakeResponse(b'{"id":"re_123"}')
+        return FakeResponse(b'{"messageId":"<m@brevo>"}')
+
+    mailer_svc.urlopen = fake_urlopen
+
+    resend_acc = {
+        "provider": "resend",
+        "host": "api.resend.com",
+        "port": 443,
+        "secure": "https",
+        "username": "no-reply@example.com",
+        "password": "re_key_123",
+        "from_email": "no-reply@example.com",
+        "from_name": "Support",
+    }
+    mailer_svc.send_one(
+        resend_acc, "user@example.com", "Hi", "line1\nline2 https://a.example"
+    )
+    url, headers, payload = api_requests[-1]
+    assert url == "https://api.resend.com/emails", url
+    assert headers.get("authorization") == "Bearer re_key_123", headers
+    assert payload["from"] == "Support <no-reply@example.com>", payload
+    assert payload["to"] == ["user@example.com"], payload
+    assert payload["subject"] == "Hi"
+    assert "line1\nline2" in payload["text"], payload
+    assert '<a href="https://a.example">' in payload["html"], payload
+
+    brevo_acc = {
+        "provider": "brevo",
+        "host": "api.brevo.com",
+        "port": 443,
+        "secure": "https",
+        "username": "no-reply@example.com",
+        "password": "xkeysib-123",
+        "from_email": "no-reply@example.com",
+        "from_name": "Billing",
+    }
+    mailer_svc.send_one(
+        brevo_acc, "user@example.com", "Invoice", "pay https://pay.example/x"
+    )
+    url, headers, payload = api_requests[-1]
+    assert url == "https://api.brevo.com/v3/smtp/email", url
+    assert headers.get("api-key") == "xkeysib-123", headers
+    assert payload["sender"] == {"email": "no-reply@example.com", "name": "Billing"}
+    assert payload["to"] == [{"email": "user@example.com"}]
+    assert payload["htmlContent"].startswith("<!doctype html>")
+    assert "https://pay.example/x" in payload["textContent"]
+
+    def fake_error(req, timeout=25):  # noqa: ANN001
+        raise HTTPError(
+            req.full_url,
+            401,
+            "Unauthorized",
+            {},
+            io.BytesIO(b'{"message":"Invalid API key"}'),
+        )
+
+    mailer_svc.urlopen = fake_error
+    try:
+        mailer_svc.send_one(resend_acc, "user@example.com", "Hi", "x")
+        raise AssertionError("401 did not raise")
+    except mailer_svc.MailError as exc:
+        assert "401" in str(exc) and "Invalid API key" in str(exc), exc
+
+    await feed(callback(bot, "mail:add", panel))
+    await feed(callback(bot, "mail:prov:resend", panel))
+    await feed(text_update(bot, "re_test_key"))
+    await feed(text_update(bot, "sender@example.com"))
+    await feed(callback(bot, "mail:skip:name", panel))
+    api_accounts = await db.list_mail_accounts(1)
+    api_acc = next((a for a in api_accounts if a["provider"] == "resend"), None)
+    assert api_acc is not None, api_accounts
+    assert api_acc["host"] == "api.resend.com" and api_acc["port"] == 443
+    assert api_acc["password"] == "re_test_key"
+    assert api_acc["from_email"] == "sender@example.com"
+    assert api_acc["username"] == "sender@example.com"
+    await feed(callback(bot, f"mail:acc:{api_acc['id']}", panel))
+    assert any("Resend API" in t for t in bot.texts), bot.texts[-3:]
+    await feed(callback(bot, f"mail:accdel:{api_acc['id']}", panel))
+    assert await db.get_mail_account(api_acc["id"], 1) is None
 
     print("-- отрабочик: токены, куки Facebook/Discord, паста, рассылка --")
     import zipfile

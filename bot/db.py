@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS wallets (
 CREATE TABLE IF NOT EXISTS mail_accounts (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     owner      INTEGER NOT NULL,
+    provider   TEXT NOT NULL DEFAULT 'smtp',
     host       TEXT NOT NULL,
     port       INTEGER NOT NULL,
     secure     TEXT NOT NULL DEFAULT 'ssl',
@@ -244,6 +245,16 @@ class Database:
                     await self.db.execute(
                         f"ALTER TABLE checks ADD COLUMN {name} TEXT NOT NULL DEFAULT ''"
                     )
+
+        # Mailer accounts written before HTTP API providers default to plain
+        # SMTP; new accounts store resend/brevo next to smtp.
+        cursor = await self.db.execute("PRAGMA table_info(mail_accounts)")
+        mail_columns = {row["name"] for row in await cursor.fetchall()}
+        await cursor.close()
+        if mail_columns and "provider" not in mail_columns:
+            await self.db.execute(
+                "ALTER TABLE mail_accounts ADD COLUMN provider TEXT NOT NULL DEFAULT 'smtp'"
+            )
 
     async def close(self) -> None:
         if self._db is not None:
@@ -826,12 +837,14 @@ class Database:
         password: str,
         from_email: str = "",
         from_name: str = "",
+        provider: str = "smtp",
     ) -> int:
         cursor = await self.db.execute(
-            "INSERT INTO mail_accounts(owner, host, port, secure, username, "
-            "password, from_email, from_name, created) VALUES(?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO mail_accounts(owner, provider, host, port, secure, username, "
+            "password, from_email, from_name, created) VALUES(?,?,?,?,?,?,?,?,?,?)",
             (
                 int(owner),
+                provider[:16] or "smtp",
                 host[:253],
                 int(port),
                 secure,
