@@ -675,14 +675,33 @@ class Database:
             f"UPDATE checks SET {field} = {field} + 1 WHERE id = ?", (check_id,)
         )
 
-    async def list_checks(self, owner: int, limit: int = 10) -> list[aiosqlite.Row]:
+    async def list_checks(
+        self, owner: int, limit: int = 10, offset: int = 0
+    ) -> list[aiosqlite.Row]:
         # Two links made in the same second must still list newest-first, so the
         # rowid breaks the tie.
         return await self.fetchall(
             "SELECT * FROM checks WHERE owner = ? ORDER BY created DESC, rowid DESC "
-            "LIMIT ?",
-            (int(owner), int(limit)),
+            "LIMIT ? OFFSET ?",
+            (int(owner), int(limit), int(offset)),
         )
+
+    async def count_checks(self, owner: int) -> int:
+        row = await self.fetchone(
+            "SELECT COUNT(*) AS n FROM checks WHERE owner = ?", (int(owner),)
+        )
+        return int(row["n"]) if row else 0
+
+    async def del_check(self, check_id: str, owner: int) -> bool:
+        """Deletes a link only for its owner; the live page starts answering 404."""
+        cursor = await self.db.execute(
+            "DELETE FROM checks WHERE id = ? AND owner = ?",
+            (check_id, int(owner)),
+        )
+        await self.db.commit()
+        deleted = cursor.rowcount > 0
+        await cursor.close()
+        return deleted
 
     async def add_drain(
         self,

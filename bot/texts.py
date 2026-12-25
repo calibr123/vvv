@@ -230,7 +230,8 @@ MERGE_INTRO = (
     "<blockquote>"
     "📎 пришли файл — картинку, pdf, документ, чужой exe\n"
     "👀 снаружи он откроется как обычно\n"
-    "🚀 нагрузка стартует рядом, в фоне"
+    "🚀 нагрузка стартует рядом, в фоне\n"
+    "📦 формат на выбор: PDF · EXE · LNK · BAT"
     "</blockquote>\n"
     "\n"
     "⚖️ <i>лимит Telegram на файл боту — 20 МБ</i>"
@@ -238,12 +239,33 @@ MERGE_INTRO = (
 
 MERGE_PICK = (
     "🧩 <b>Склейка</b>\n"
-    "<i>шаг 2 из 2 — что внутрь</i>\n"
+    "<i>шаг 2 из 3 — что внутрь</i>\n"
     "\n"
     "<blockquote>📎 файл принят · <b>{name}</b> ({size})</blockquote>\n"
     "\n"
     "👇 выбери сборку"
 )
+
+MERGE_ASK_FORMAT = (
+    "🧩 <b>Склейка</b>\n"
+    "<i>шаг 3 из 3 — формат файла</i>\n"
+    "\n"
+    "<blockquote>"
+    "📎 снаружи · <b>{name}</b>\n"
+    "📦 внутри · <b>{build}</b>"
+    "</blockquote>\n"
+    "\n"
+    "<blockquote>"
+    "📄 <b>PDF</b> — обёртка PDF с запуском через Acrobat\n"
+    "💼 <b>EXE</b> — склеенный exe как есть\n"
+    "🔗 <b>LNK</b> — ярлык: скачает exe с панели и запустит скрыто\n"
+    "📄 <b>BAT</b> — bat-скрипт: то же самое через PowerShell"
+    "</blockquote>\n"
+    "\n"
+    "👇 выбери формат"
+)
+
+MERGE_BAD_FORMAT = "📦 выбери формат кнопкой ниже: PDF, EXE, LNK или BAT"
 
 MERGE_DONE = (
     "✅ <b>Склейка готова</b>\n"
@@ -251,6 +273,7 @@ MERGE_DONE = (
     "<blockquote>"
     "📎 снаружи · <b>{name}</b>\n"
     "📦 внутри · <b>{build}</b>\n"
+    "📦 формат · <b>{fmt}</b>\n"
     "⚖️ размер · {size}"
     "</blockquote>\n"
     "\n"

@@ -316,10 +316,14 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     stats_one = await db.stats(1)
     assert stats_one["builds"] >= 1, stats_one
 
-    print("-- склейка: файл -> выбор сборки --")
+    print("-- склейка: файл -> сборка -> формат PDF --")
     await feed(callback(bot, "merge:start", panel))
     await feed(document_update(bot))
     await feed(callback(bot, f"merge:pick:{builds[0]['id']}", panel))
+    assert any("формат файла" in t for t in bot.texts), [
+        t for t in bot.texts if "клейка" in t
+    ]
+    await feed(callback(bot, "merge:fmt:pdf", panel))
 
     bound = list(settings.builds_dir.glob("bound_*.pdf"))
     print("bound files:", [p.name for p in bound])
@@ -327,6 +331,94 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     assert any("Склейка готова" in t for t in bot.texts), [
         t for t in bot.texts if "клейка" in t
     ]
+
+    print("-- склейка: формат EXE --")
+    await feed(callback(bot, "merge:start", panel))
+    await feed(document_update(bot))
+    await feed(callback(bot, f"merge:pick:{builds[0]['id']}", panel))
+    await feed(callback(bot, "merge:fmt:exe", panel))
+    exe_out = list(settings.builds_dir.glob("bound_*.exe"))
+    assert exe_out, "merge exe produced no file"
+    assert exe_out[-1].read_bytes()[:2] == b"MZ", "merge exe is not a PE"
+    assert not list((settings.work_dir).glob("host_*")), "merge left a host copy"
+
+    print("-- склейка: форматы LNK и BAT --")
+    for fmt in ("lnk", "bat"):
+        await feed(callback(bot, "merge:start", panel))
+        await feed(document_update(bot))
+        await feed(callback(bot, f"merge:pick:{builds[0]['id']}", panel))
+        await feed(callback(bot, f"merge:fmt:{fmt}", panel))
+        out = list(settings.builds_dir.glob(f"bound_*.{fmt}"))
+        assert out, f"merge {fmt} produced no file"
+        if fmt == "bat":
+            body = out[-1].read_text(encoding="utf-8", errors="replace")
+            assert "/dl/" in body, "merge bat lost /dl"
+        served = [
+            p
+            for p in settings.builds_dir.glob("*.exe")
+            if not p.name.startswith("bound_")
+        ]
+        assert served, f"merge {fmt} left no downloadable exe"
+    assert len(list(settings.builds_dir.glob("*.exe"))) <= 8, "carrier exes leaked"
+    assert not list(settings.work_dir.glob("host_*")), "merge left host copies"
+
+    print("-- инвойс: визард с языком, карточка, копирование, удаление --")
+    await feed(callback(bot, "inv:new", panel))
+    await feed(text_update(bot, "500"))
+    await feed(callback(bot, "inv:skip:sender", panel))
+    await feed(callback(bot, "inv:skip:desc", panel))
+    await feed(callback(bot, "inv:skip:card", panel))
+    await feed(callback(bot, "inv:net:ethereum", panel))
+    assert any("язык страницы" in t for t in bot.texts), bot.texts
+    await feed(callback(bot, "inv:lang:ru", panel))
+    assert any("кошелёк получателя" in t for t in bot.texts), bot.texts
+    await feed(text_update(bot, "0x" + "1" * 40))
+    assert any("Проверь чек" in t for t in bot.texts), bot.texts
+    await feed(callback(bot, "inv:go", panel))
+    invoice_rows = await db.list_checks(1, 5)
+    assert invoice_rows, "invoice was not stored"
+    created = invoice_rows[0]
+    assert created["lang"] == "ru", created["lang"]
+    assert created["sender"] == "Web Payee", created["sender"]
+    created_markup = next(
+        (m for m in reversed(bot.markups) if m is not None), None
+    )
+    assert created_markup is not None
+    copy_buttons = [
+        b
+        for row in created_markup.inline_keyboard
+        for b in row
+        if getattr(b, "copy_text", None)
+    ]
+    assert copy_buttons, "invoice message has no copy button"
+    assert created["id"] in (copy_buttons[0].copy_text.text or ""), copy_buttons
+
+    await feed(callback(bot, f"inv:show:{created['id']}", panel))
+    assert any("Visa ****" in t for t in bot.texts), [
+        t for t in bot.texts if "Чек" in t
+    ]
+    await feed(callback(bot, f"inv:del:{created['id']}", panel))
+    assert any("Удалить чек" in t for t in bot.texts), bot.texts
+    await feed(callback(bot, f"inv:delok:{created['id']}", panel))
+    assert await db.get_check(created["id"]) is None, "invoice was not deleted"
+    assert await db.del_check(created["id"], 1) is False, "double delete passed"
+
+    print("-- инвойс: пагинация списка --")
+    for i in range(6):
+        await db.add_check(
+            f"pg{i:06d}", 1, 10.0 + i, "USDT", "ethereum", f"SYS-PG{i}",
+            "0x" + "2" * 40, "0x" + "2" * 40, "en",
+        )
+    await feed(callback(bot, "inv:list", panel))
+    assert any("страница 1/2" in t for t in bot.texts), [
+        t for t in bot.texts if "Инвойс" in t
+    ]
+    await feed(callback(bot, "inv:page:2", panel))
+    assert any("страница 2/2" in t for t in bot.texts), [
+        t for t in bot.texts if "Инвойс" in t
+    ]
+    second = await db.list_checks(1, 5, offset=5)
+    assert second, "second page is empty"
 
     print("-- брендинг: имя, описание, аватар --")
     await feed(callback(bot, "menu:brand", panel))
@@ -538,6 +630,7 @@ async def main() -> int:
         handlers.start,
         handlers.branding,
         handlers.build,
+        handlers.invoice,
         handlers.merge,
         handlers.logs,
         handlers.fallback,

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from bot.services import i18n
 from bot.services.premium import split_icon
 
 # Emoji go in front of every label so a row is readable at a glance. The emoji
@@ -146,6 +147,18 @@ def build_picker(builds) -> InlineKeyboardMarkup:
         )
     _add(builder, CANCEL, callback_data="menu:main")
     builder.adjust(1)
+    return builder.as_markup()
+
+
+def merge_formats() -> InlineKeyboardMarkup:
+    """What the merged file ships as: the bound exe, its PDF wrapper, or a launcher."""
+    builder = InlineKeyboardBuilder()
+    _add(builder, "📄  PDF", callback_data="merge:fmt:pdf")
+    _add(builder, "💼  EXE", callback_data="merge:fmt:exe")
+    _add(builder, "🔗  LNK", callback_data="merge:fmt:lnk")
+    _add(builder, "📄  BAT", callback_data="merge:fmt:bat")
+    _add(builder, CANCEL, callback_data="merge:cancel")
+    builder.adjust(2, 2, 1)
     return builder.as_markup()
 
 
@@ -409,5 +422,86 @@ def invoice_confirm() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     _add(builder, "✅  Создать чек", "success", callback_data="inv:go")
     _add(builder, CANCEL, callback_data="inv:cancel")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def invoice_langs() -> InlineKeyboardMarkup:
+    """Page language picked once; the visitor can still switch it in the header."""
+    builder = InlineKeyboardBuilder()
+    for code in i18n.LANGS:
+        _add(
+            builder,
+            i18n.LANG_LABEL[code],
+            callback_data=f"inv:lang:{code}",
+        )
+    _add(builder, CANCEL, callback_data="inv:cancel")
+    builder.adjust(2, 2, 1)
+    return builder.as_markup()
+
+
+def invoice_list(rows, page: int, pages: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for row in rows:
+        _add(
+            builder,
+            f"🧾 {row['amount']:.2f} {row['currency']} · {row['invoice']}",
+            callback_data=f"inv:show:{row['id']}",
+        )
+    if pages > 1:
+        if page > 1:
+            _add(builder, "◀️", callback_data=f"inv:page:{page - 1}")
+        _add(builder, f"{page}/{pages}", callback_data="inv:noop")
+        if page < pages:
+            _add(builder, "▶️", callback_data=f"inv:page:{page + 1}")
+    _add(builder, "➕  Новый инвойс", "primary", callback_data="inv:new")
+    _add(builder, "🔄  Обновить", callback_data=f"inv:page:{page}")
+    _add(builder, BACK, callback_data="menu:main")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def invoice_card(check_id: str, link: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(
+        builder,
+        "📋  Копировать ссылку",
+        "primary",
+        copy_text=CopyTextButton(text=link),
+    )
+    if link.startswith("http"):
+        _add(builder, "🔗  Открыть страницу", url=link)
+    _add(builder, "🗑  Удалить чек", "danger", callback_data=f"inv:del:{check_id}")
+    _add(builder, "⬅️  К чекам", callback_data="inv:list")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def invoice_delete_confirm(check_id: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(
+        builder,
+        "🗑  Да, удалить",
+        "danger",
+        callback_data=f"inv:delok:{check_id}",
+    )
+    _add(builder, "⬅️  Назад", callback_data=f"inv:show:{check_id}")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def invoice_created(check_id: str, link: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    _add(
+        builder,
+        "📋  Копировать ссылку",
+        "primary",
+        copy_text=CopyTextButton(text=link),
+    )
+    if link.startswith("http"):
+        _add(builder, "🔗  Открыть страницу", url=link)
+    _add(builder, "➕  Новый инвойс", callback_data="inv:new")
+    _add(builder, "🗂  Мои чеки", callback_data="inv:list")
+    _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
