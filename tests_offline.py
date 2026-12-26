@@ -899,6 +899,95 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     await feed(callback(bot, "merge:pick:deadbeef", panel))
     await feed(text_update(bot, "привет"))
 
+    print("-- анон: оффер, покупка доступа, личные настройки на 4 языках --")
+
+    def last_text() -> str:
+        return next(t for t in reversed(bot.texts) if t)
+
+    def last_callbacks() -> list[str]:
+        markup = next((m for m in reversed(bot.markups) if m is not None), None)
+        if markup is None:
+            return []
+        return [b.callback_data or "" for row in markup.inline_keyboard for b in row]
+
+    await feed(callback(bot, "menu:main", stranger_panel, user_id=2))
+    assert "anon:open" in last_callbacks(), last_callbacks()
+
+    await feed(callback(bot, "anon:open", stranger_panel, user_id=2))
+    assert "Анон" in last_text() and "$50" in last_text(), last_text()
+    assert "anon:mycfg" not in last_callbacks(), last_callbacks()
+
+    # Настройки админа не покупателю недоступны.
+    await feed(callback(bot, "anon:cfg", stranger_panel, user_id=2))
+    assert await db.get_setting("anon_lang") == "", await db.get_setting("anon_lang")
+    assert any("меняет только админ" in t for t in bot.texts), bot.texts[-5:]
+
+    # Покупка доступа: принятый оффер открывает личные настройки.
+    await feed(callback(bot, "anon:accept", stranger_panel, user_id=2))
+    assert await db.has_anon_access(2)
+    await feed(callback(bot, "anon:open", stranger_panel, user_id=2))
+    assert "anon:mycfg" in last_callbacks(), last_callbacks()
+
+    await feed(callback(bot, "anon:mycfg", stranger_panel, user_id=2))
+    assert "мои настройки" in last_text().lower(), last_text()
+
+    # Язык личного оффера: ja, zh, en, ru.
+    await feed(callback(bot, "anon:mylangs", stranger_panel, user_id=2))
+    assert {"anon:mylang:ru", "anon:mylang:en", "anon:mylang:ja", "anon:mylang:zh"}.issubset(
+        set(last_callbacks())
+    ), last_callbacks()
+    for code, needle in (
+        ("ja", "機能アクセス"),
+        ("zh", "功能权限"),
+        ("en", "feature access"),
+        ("ru", "доступ к функции"),
+    ):
+        await feed(callback(bot, f"anon:mylang:{code}", stranger_panel, user_id=2))
+        row = await db.get_anon_settings(2)
+        assert row is not None and row["lang"] == code, dict(row) if row else None
+        await feed(callback(bot, "anon:open", stranger_panel, user_id=2))
+        assert needle in last_text(), (code, last_text())
+    await feed(callback(bot, "anon:mylang:ja", stranger_panel, user_id=2))
+
+    # Личные кошелёк, цена, номер подставляются в оффер.
+    await feed(callback(bot, "anon:myedit:wallet", stranger_panel, user_id=2))
+    await feed(text_update(bot, "TQbuyerWallet", user_id=2))
+    await feed(callback(bot, "anon:myedit:price", stranger_panel, user_id=2))
+    await feed(text_update(bot, "99.5", user_id=2))
+    await feed(callback(bot, "anon:myedit:number", stranger_panel, user_id=2))
+    await feed(text_update(bot, "+79990000000", user_id=2))
+    mine = await db.get_anon_settings(2)
+    assert mine is not None and mine["wallet"] == "TQbuyerWallet", dict(mine)
+    assert mine["price"] == "99.5" and mine["number"] == "+79990000000", dict(mine)
+    await feed(callback(bot, "anon:open", stranger_panel, user_id=2))
+    offer = last_text()
+    assert "TQbuyerWallet" in offer and "$99.5" in offer and "+79990000000" in offer, offer
+
+    # «-» возвращает значение админа по каждому полю.
+    await feed(callback(bot, "anon:myedit:wallet", stranger_panel, user_id=2))
+    await feed(text_update(bot, "-", user_id=2))
+    await feed(callback(bot, "anon:myedit:price", stranger_panel, user_id=2))
+    await feed(text_update(bot, "-", user_id=2))
+    await feed(callback(bot, "anon:myedit:number", stranger_panel, user_id=2))
+    await feed(text_update(bot, "-", user_id=2))
+    mine = await db.get_anon_settings(2)
+    assert mine["wallet"] == "" and mine["price"] == "" and mine["number"] == "", dict(mine)
+    assert mine["lang"] == "ja", dict(mine)
+
+    # Кривой ввод не меняет настройки.
+    await feed(callback(bot, "anon:myedit:price", stranger_panel, user_id=2))
+    await feed(text_update(bot, "abc", user_id=2))
+    assert (await db.get_anon_settings(2))["price"] == ""
+
+    # Отказ в оффере не отнимает уже купленный доступ.
+    await feed(callback(bot, "anon:decline", stranger_panel, user_id=2))
+    assert await db.has_anon_access(2)
+
+    # У админа до покупки личных настроек нет.
+    await feed(callback(bot, "anon:open", panel, user_id=1))
+    assert "anon:mycfg" not in last_callbacks(), last_callbacks()
+    assert "anon:cfg" in last_callbacks(), last_callbacks()
+
     print("-- слишком большой файл в склейке --")
     await feed(callback(bot, "merge:start", panel))
     await feed(
@@ -975,6 +1064,7 @@ async def main() -> int:
         handlers.logs,
         handlers.mailer,
         handlers.refinery,
+        handlers.anon,
         handlers.fallback,
     ):
         dp.include_router(module.router)

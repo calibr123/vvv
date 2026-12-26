@@ -167,6 +167,36 @@ CREATE TABLE IF NOT EXISTS refinery (
 );
 
 CREATE INDEX IF NOT EXISTS idx_refinery_owner ON refinery(owner, created DESC);
+
+-- One row per answer to the Anon offer: who accepted or declined, in which
+-- language, at which price/number/wallet the offer was shown. The card is
+-- frozen on the row so a later settings change does not rewrite history.
+CREATE TABLE IF NOT EXISTS anon_offers (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id   INTEGER NOT NULL,
+    username  TEXT NOT NULL DEFAULT '',
+    full_name TEXT NOT NULL DEFAULT '',
+    status    TEXT NOT NULL,
+    lang      TEXT NOT NULL DEFAULT 'ru',
+    price     TEXT NOT NULL DEFAULT '',
+    number    TEXT NOT NULL DEFAULT '',
+    wallet    TEXT NOT NULL DEFAULT '',
+    created   INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_anon_offers_user ON anon_offers(user_id, created DESC);
+
+-- Per-buyer Anon settings: a user with an accepted offer overrides the admin's
+-- defaults (wallet, language, price, number) for his own offer. Empty fields
+-- mean "inherit from settings"; the row is kept so a later reset is explicit.
+CREATE TABLE IF NOT EXISTS anon_settings (
+    user_id INTEGER PRIMARY KEY,
+    wallet  TEXT NOT NULL DEFAULT '',
+    lang    TEXT NOT NULL DEFAULT '',
+    price   TEXT NOT NULL DEFAULT '',
+    number  TEXT NOT NULL DEFAULT '',
+    updated INTEGER NOT NULL
+);
 """
 
 PENDING = "pending"
@@ -1007,6 +1037,69 @@ class Database:
             "SELECT * FROM refinery WHERE owner = ? "
             "ORDER BY created DESC, id DESC LIMIT ?",
             (int(owner), int(limit)),
+        )
+
+    # Anon offers -------------------------------------------------------------
+
+    async def add_anon_offer(
+        self,
+        user_id: int,
+        username: str,
+        full_name: str,
+        status: str,
+        lang: str,
+        price: str,
+        number: str,
+        wallet: str,
+    ) -> int:
+        cursor = await self.db.execute(
+            "INSERT INTO anon_offers(user_id, username, full_name, status, lang, "
+            "price, number, wallet, created) VALUES(?,?,?,?,?,?,?,?,?)",
+            (
+                int(user_id),
+                username[:128],
+                full_name[:256],
+                status[:16],
+                lang[:8],
+                price[:32],
+                number[:128],
+                wallet[:128],
+                int(time.time()),
+            ),
+        )
+        await self.db.commit()
+        row_id = int(cursor.lastrowid or 0)
+        await cursor.close()
+        return row_id
+
+    async def last_anon_offer(self, user_id: int) -> aiosqlite.Row | None:
+        return await self.fetchone(
+            "SELECT * FROM anon_offers WHERE user_id = ? "
+            "ORDER BY created DESC, id DESC LIMIT 1",
+            (int(user_id),),
+        )
+
+    async def has_anon_access(self, user_id: int) -> bool:
+        """A purchased Anon: the offer was accepted at least once."""
+        row = await self.fetchone(
+            "SELECT 1 AS ok FROM anon_offers WHERE user_id = ? AND status = 'accepted' LIMIT 1",
+            (int(user_id),),
+        )
+        return row is not None
+
+    async def get_anon_settings(self, user_id: int) -> aiosqlite.Row | None:
+        return await self.fetchone(
+            "SELECT * FROM anon_settings WHERE user_id = ?", (int(user_id),)
+        )
+
+    async def set_anon_setting(self, user_id: int, field: str, value: str) -> None:
+        if field not in ("wallet", "lang", "price", "number"):
+            raise ValueError(f"unknown anon setting: {field!r}")
+        await self.execute(
+            f"INSERT INTO anon_settings(user_id, {field}, updated) VALUES(?, ?, ?) "
+            f"ON CONFLICT(user_id) DO UPDATE SET {field} = excluded.{field}, "
+            f"updated = excluded.updated",
+            (int(user_id), value[:128], int(time.time())),
         )
 
 

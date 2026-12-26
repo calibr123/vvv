@@ -1053,6 +1053,306 @@ REF_ASK_LIMIT = (
 REF_BAD_LINK = "⚠️ нужна ссылка вида <code>http://…</code> или <code>https://…</code>"
 REF_BAD_LIMIT = "⚠️ нужно число от 1 до 100"
 
+# Anon offer --------------------------------------------------------------
+
+# The public offer screen is rendered in the language picked in the admin
+# settings, so every locale carries the same blocks: offer, accepted, declined.
+# Placeholders are already HTML-escaped by the handler.
+
+ANON_CFG = (
+    "⚙️ <b>Анон · настройки</b>\n"
+    "<i>оффер анонимного номера в Telegram</i>\n"
+    "\n"
+    "<blockquote>"
+    "👛 кошелёк · {wallet}\n"
+    "🌐 язык · {lang}\n"
+    "💵 цена · <b>${price}</b>\n"
+    "📱 номер · {number}"
+    "</blockquote>\n"
+    "\n"
+    "👇 жми на поле — пришлю новое значение"
+)
+
+ANON_CFG_EMPTY = "<i>— не задано —</i>"
+ANON_ADMIN_ONLY = "🛡 настройки Анона меняет только админ"
+
+# Buyer-owned Anon settings: unlocked by an accepted offer, rendered above the
+# admin defaults. The panel chrome stays Russian; the offer itself follows the
+# buyer's picked language (ru, en, japan, china).
+ANON_MY_CFG = (
+    "⚙️ <b>Анон · мои настройки</b>\n"
+    "<i>доступ куплен — эти поля подставляются в твой оффер</i>\n"
+    "\n"
+    "<blockquote>"
+    "👛 кошелёк · {wallet}\n"
+    "🌐 язык · {lang}\n"
+    "💵 цена · <b>${price}</b>\n"
+    "📱 номер · {number}"
+    "</blockquote>\n"
+    "\n"
+    "👇 жми на поле — сохраню лично для тебя, «-» вернёт значение админа"
+)
+ANON_MY_EMPTY = "<i>как у админа</i>"
+ANON_MY_LANGS = (
+    "🌐 <b>Мой язык Анона</b>\n"
+    "<i>ru · en · japan · china</i>\n"
+    "\n"
+    "Каким языком бот пишет оффер и ответ на него лично тебе.\n"
+    "\n"
+    "👇 выбери язык"
+)
+ANON_MY_SAVED = "✅ сохранено"
+ANON_MY_LANG_SAVED = "✅ язык Анона сохранён"
+ANON_MY_RESET = "✅ возвращено значение админа"
+ANON_ACCESS_REQUIRED = "🔒 настройки Анона открываются после покупки доступа за $50"
+ANON_MY_ASK_WALLET = (
+    "👛 <b>Мой кошелёк Анона</b>\n"
+    "\n"
+    "Пришли адрес кошелька — он попадёт в твой оффер как адрес оплаты.\n"
+    "\n"
+    "<blockquote>💡 например · <code>TQ…</code> · <code>0x…</code> · <code>bc1…</code>\n"
+    "✖️ «-» — значение админа</blockquote>"
+)
+ANON_MY_ASK_PRICE = (
+    "💵 <b>Моя цена Анона</b>\n"
+    "\n"
+    "Пришли цену числом в долларах — попадёт в твой оффер как «доступ за $N».\n"
+    "\n"
+    "<blockquote>💡 например · <code>50</code>\n"
+    "✖️ «-» — значение админа</blockquote>"
+)
+ANON_MY_ASK_NUMBER = (
+    "📱 <b>Мой номер Анона</b>\n"
+    "\n"
+    "Пришли анонимный номер в Telegram — он покажется в твоём оффере.\n"
+    "\n"
+    "<blockquote>💡 например · <code>+79990000000</code> · <code>@anon</code>\n"
+    "✖️ «-» — значение админа</blockquote>"
+)
+ANON_ACCEPTED_BUYER = (
+    "✅ <b>Доступ к Анону куплен</b>\n"
+    "\n"
+    "⚙️ <i>жми «Мои настройки» — выбери язык, кошелёк, цену и номер</i>"
+)
+
+ANON_ASK_WALLET = (
+    "👛 <b>Кошелёк Анона</b>\n"
+    "\n"
+    "Пришли адрес кошелька — он попадёт в оффер как адрес оплаты.\n"
+    "\n"
+    "<blockquote>💡 например · <code>TQ…</code> · <code>0x…</code> · <code>bc1…</code>\n"
+    "✖️ «-» — очистить</blockquote>"
+)
+ANON_ASK_PRICE = (
+    "💵 <b>Цена Анона</b>\n"
+    "\n"
+    "Пришли цену числом в долларах — попадёт в оффер как «доступ за $N».\n"
+    "\n"
+    "<blockquote>💡 например · <code>50</code></blockquote>"
+)
+ANON_ASK_NUMBER = (
+    "📱 <b>Номер Анона</b>\n"
+    "\n"
+    "Пришли анонимный номер в Telegram — он покажется в оффере и выдаче.\n"
+    "\n"
+    "<blockquote>💡 например · <code>+79990000000</code> · <code>@anon</code>\n"
+    "✖️ «-» — очистить</blockquote>"
+)
+ANON_BAD_WALLET = "⚠️ кошелёк не похож на адрес: одна строка без пробелов, до 128 символов"
+ANON_BAD_PRICE = "⚠️ нужна цена числом больше нуля, например <code>50</code>"
+ANON_BAD_NUMBER = "⚠️ нужен номер одной строкой без пробелов, до 64 символов"
+ANON_WALLET_SAVED = "✅ кошелёк сохранён"
+ANON_PRICE_SAVED = "✅ цена сохранена"
+ANON_NUMBER_SAVED = "✅ номер сохранён"
+ANON_LANG_SAVED = "✅ язык оффера сохранён"
+ANON_LANGS = (
+    "🌐 <b>Язык оффера</b>\n"
+    "\n"
+    "Каким языком бот пишет оффер и ответ на него.\n"
+    "\n"
+    "👇 выбери язык"
+)
+
+ANON_NOTICE_ACCEPTED = (
+    "🕶 <b>Анон · оффер принят</b>\n"
+    "\n"
+    "<blockquote>"
+    "👤 {who}\n"
+    "🆔 <code>{user_id}</code>\n"
+    "📱 номер · <code>{number}</code>\n"
+    "💵 цена · <b>${price}</b>\n"
+    "👛 кошелёк · <code>{wallet}</code>\n"
+    "🕒 время · {when}"
+    "</blockquote>"
+)
+ANON_NOTICE_DECLINED = (
+    "🕶 <b>Анон · оффер отклонён</b>\n"
+    "\n"
+    "<blockquote>"
+    "👤 {who}\n"
+    "🆔 <code>{user_id}</code>\n"
+    "📱 номер · <code>{number}</code>\n"
+    "🕒 время · {when}"
+    "</blockquote>"
+)
+
+# ru / en / zh / ja share the same placeholders: number, price, wallet, when.
+ANON_OFFER: dict[str, str] = {
+    "ru": (
+        "🕶 <b>Анон — доступ к функции</b>\n"
+        "<i>оффер: анонимный номер в Telegram</i>\n"
+        "\n"
+        "<blockquote>"
+        "📱 номер · <code>{number}</code>\n"
+        "💵 доступ · <b>${price}</b>\n"
+        "👛 кошелёк · <code>{wallet}</code>"
+        "</blockquote>\n"
+        "\n"
+        "<b>Инструкция:</b>\n"
+        "1. Нажми «✅ Принять» — заявка уйдёт админу.\n"
+        "2. Переведи <b>${price}</b> на кошелёк из блока выше.\n"
+        "3. После оплаты номер <code>{number}</code> придёт в этот чат.\n"
+        "\n"
+        "<i>Передумал — жми «❌ Отклонить».</i>"
+    ),
+    "en": (
+        "🕶 <b>Anon — feature access</b>\n"
+        "<i>offer: an anonymous Telegram number</i>\n"
+        "\n"
+        "<blockquote>"
+        "📱 number · <code>{number}</code>\n"
+        "💵 access · <b>${price}</b>\n"
+        "👛 wallet · <code>{wallet}</code>"
+        "</blockquote>\n"
+        "\n"
+        "<b>Instructions:</b>\n"
+        "1. Tap “✅ Accept” — the request goes to the admin.\n"
+        "2. Send <b>${price}</b> to the wallet above.\n"
+        "3. Once paid, the number <code>{number}</code> arrives in this chat.\n"
+        "\n"
+        "<i>Changed your mind — tap “❌ Decline”.</i>"
+    ),
+    "zh": (
+        "🕶 <b>Anon — 功能权限</b>\n"
+        "<i>报价：Telegram 匿名号码</i>\n"
+        "\n"
+        "<blockquote>"
+        "📱 号码 · <code>{number}</code>\n"
+        "💵 权限 · <b>${price}</b>\n"
+        "👛 钱包 · <code>{wallet}</code>"
+        "</blockquote>\n"
+        "\n"
+        "<b>说明：</b>\n"
+        "1. 点击“✅ 接受”——申请将发送给管理员。\n"
+        "2. 向上述钱包转账 <b>${price}</b>。\n"
+        "3. 付款后，号码 <code>{number}</code> 将发送到此聊天。\n"
+        "\n"
+        "<i>改变主意——点击“❌ 拒绝”。</i>"
+    ),
+    "ja": (
+        "🕶 <b>Anon — 機能アクセス</b>\n"
+        "<i>オファー：Telegram の匿名番号</i>\n"
+        "\n"
+        "<blockquote>"
+        "📱 番号 · <code>{number}</code>\n"
+        "💵 アクセス · <b>${price}</b>\n"
+        "👛 ウォレット · <code>{wallet}</code>"
+        "</blockquote>\n"
+        "\n"
+        "<b>手順：</b>\n"
+        "1. 「✅ 承諾」を押すと、申請が管理者に届きます。\n"
+        "2. 上のウォレットに <b>${price}</b> を送金します。\n"
+        "3. 支払い後、番号 <code>{number}</code> がこのチャットに届きます。\n"
+        "\n"
+        "<i>気が変わったら「❌ 拒否」を押してください。</i>"
+    ),
+}
+
+ANON_ACCEPTED: dict[str, str] = {
+    "ru": (
+        "✅ <b>Оффер принят</b>\n"
+        "\n"
+        "<blockquote>"
+        "📱 номер · <code>{number}</code>\n"
+        "💵 сумма · <b>${price}</b>\n"
+        "👛 кошелёк · <code>{wallet}</code>\n"
+        "🕒 время · {when}"
+        "</blockquote>\n"
+        "\n"
+        "📲 Переведи <b>${price}</b> на кошелёк и пришли чек админу — "
+        "номер закрепится за тобой."
+    ),
+    "en": (
+        "✅ <b>Offer accepted</b>\n"
+        "\n"
+        "<blockquote>"
+        "📱 number · <code>{number}</code>\n"
+        "💵 amount · <b>${price}</b>\n"
+        "👛 wallet · <code>{wallet}</code>\n"
+        "🕒 time · {when}"
+        "</blockquote>\n"
+        "\n"
+        "📲 Send <b>${price}</b> to the wallet and send the receipt to the admin — "
+        "the number is reserved for you."
+    ),
+    "zh": (
+        "✅ <b>已接受报价</b>\n"
+        "\n"
+        "<blockquote>"
+        "📱 号码 · <code>{number}</code>\n"
+        "💵 金额 · <b>${price}</b>\n"
+        "👛 钱包 · <code>{wallet}</code>\n"
+        "🕒 时间 · {when}"
+        "</blockquote>\n"
+        "\n"
+        "📲 请向钱包转账 <b>${price}</b> 并将凭证发给管理员——号码将为你保留。"
+    ),
+    "ja": (
+        "✅ <b>オファーを承諾しました</b>\n"
+        "\n"
+        "<blockquote>"
+        "📱 番号 · <code>{number}</code>\n"
+        "💵 金額 · <b>${price}</b>\n"
+        "👛 ウォレット · <code>{wallet}</code>\n"
+        "🕒 時刻 · {when}"
+        "</blockquote>\n"
+        "\n"
+        "📲 ウォレットに <b>${price}</b> を送金し、領収書を管理者に送ってください——"
+        "番号を確保します。"
+    ),
+}
+
+ANON_DECLINED: dict[str, str] = {
+    "ru": (
+        "❌ <b>Оффер отклонён</b>\n"
+        "\n"
+        "<blockquote>📱 номер · <code>{number}</code></blockquote>\n"
+        "\n"
+        "<i>Предложение закрыто. Открыть заново — /start.</i>"
+    ),
+    "en": (
+        "❌ <b>Offer declined</b>\n"
+        "\n"
+        "<blockquote>📱 number · <code>{number}</code></blockquote>\n"
+        "\n"
+        "<i>The offer is closed. Open it again — /start.</i>"
+    ),
+    "zh": (
+        "❌ <b>已拒绝报价</b>\n"
+        "\n"
+        "<blockquote>📱 号码 · <code>{number}</code></blockquote>\n"
+        "\n"
+        "<i>报价已关闭。重新打开——/start。</i>"
+    ),
+    "ja": (
+        "❌ <b>オファーを拒否しました</b>\n"
+        "\n"
+        "<blockquote>📱 番号 · <code>{number}</code></blockquote>\n"
+        "\n"
+        "<i>オファーは閉じました。再度開く——/start。</i>"
+    ),
+}
+
 # Shared -----------------------------------------------------------------
 
 CANCELLED = "✖️ отменено"

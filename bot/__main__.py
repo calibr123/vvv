@@ -356,6 +356,7 @@ async def main() -> None:
         handlers.mailer.router,
         handlers.mm.router,
         handlers.refinery.router,
+        handlers.anon.router,
         handlers.snapshot.router,
         handlers.users.router,
         handlers.wallets.router,

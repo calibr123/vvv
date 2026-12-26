@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from bot.handlers import (
     access,
+    anon,
     branding,
     build,
     check,
@@ -21,6 +22,7 @@ from bot.handlers import (
 
 __all__ = [
     "access",
+    "anon",
     "branding",
     "build",
     "check",
