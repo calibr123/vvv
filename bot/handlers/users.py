@@ -68,14 +68,18 @@ async def _render_card(message, db: Database, user_id: int, page: int) -> bool:
     row = await db.user_row(user_id)
     if row is None:
         return False
+    granted = await db.anon_granted(user_id)
     await ui.show(
         message,
         texts.USERS_CARD.format(
             who=_who(row),
             user_id=row["user_id"],
             status=_status_ru(row["status"]),
+            anon=texts.USERS_ANON_YES if granted else texts.USERS_ANON_NO,
         ),
-        keyboards.user_card(int(row["user_id"]), row["status"], page),
+        keyboards.user_card(
+            int(row["user_id"]), row["status"], page, anon_granted=granted
+        ),
     )
     return True
 
@@ -120,6 +124,46 @@ async def users_card(call: CallbackQuery, db: Database, is_admin: bool) -> None:
         await call.answer(texts.USERS_NOT_FOUND, show_alert=True)
         return
     await call.answer()
+
+
+@router.callback_query(F.data.startswith("users:anon:"))
+async def users_anon(
+    call: CallbackQuery, db: Database, bot: Bot, settings: Settings, is_admin: bool
+) -> None:
+    """Toggles the $50 Anon access for a worker; the price is paid in person."""
+    if await _deny(call, is_admin):
+        return
+
+    user_id = _page_of(call.data, "users:anon:")
+    if user_id == call.from_user.id:
+        await call.answer(texts.USERS_ANON_SELF, show_alert=True)
+        return
+    if settings.admin_ids and user_id in settings.admin_ids:
+        await call.answer(texts.USERS_ADMIN_TARGET, show_alert=True)
+        return
+
+    row = await db.user_row(user_id)
+    if row is None:
+        await call.answer(texts.USERS_NOT_FOUND, show_alert=True)
+        return
+    if row["status"] == BANNED:
+        await call.answer(texts.USERS_ANON_BANNED, show_alert=True)
+        return
+
+    granted = not await db.anon_granted(user_id)
+    await db.set_anon_access(user_id, granted)
+    delivered = await _notify(
+        bot,
+        user_id,
+        texts.ANON_GRANTED_NOTICE if granted else texts.ANON_REVOKED_NOTICE,
+    )
+    await _render_card(call.message, db, user_id, 1)
+    if not delivered:
+        await call.answer(texts.USERS_ANON_NO_NOTIFY)
+        return
+    await call.answer(
+        texts.USERS_ANON_GRANTED if granted else texts.USERS_ANON_REVOKED
+    )
 
 
 @router.callback_query(F.data.startswith("users:kick:"))

@@ -418,6 +418,7 @@ async def main() -> None:
                     BotCommand(command="invoice", description="Инвойс-чек по шагам"),
                     BotCommand(command="mailer", description="Мейлер: SMTP и рассылки"),
                     BotCommand(command="wallets", description="Кошельки для зачисления"),
+                    BotCommand(command="anon", description="Анон: анонимный номер"),
                 ]
             )
         except TelegramBadRequest as exc:

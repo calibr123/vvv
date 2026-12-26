@@ -318,7 +318,9 @@ def user_list(rows, page: int, pages: int) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def user_card(user_id: int, status: str, page: int = 1) -> InlineKeyboardMarkup:
+def user_card(
+    user_id: int, status: str, page: int = 1, anon_granted: bool = False
+) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if status == "banned":
         _add(builder, "✅  Разбанить", "success", callback_data=f"users:unban:{user_id}")
@@ -326,9 +328,20 @@ def user_card(user_id: int, status: str, page: int = 1) -> InlineKeyboardMarkup:
         if status != "none":
             _add(builder, "👋  Кикнуть", "danger", callback_data=f"users:kick:{user_id}")
         _add(builder, "⛔  Забанить", "danger", callback_data=f"users:ban:{user_id}")
+        _add(
+            builder,
+            "🕶  Снять Анон" if anon_granted else "🕶  Выдать Анон",
+            None if anon_granted else "primary",
+            callback_data=f"users:anon:{user_id}",
+        )
     _add(builder, "⬅️  К юзерам", callback_data=f"users:page:{page}")
     _add(builder, BACK, callback_data="menu:main")
-    builder.adjust(2, 1, 1)
+    if status == "banned":
+        builder.adjust(1, 1, 1)
+    elif status == "none":
+        builder.adjust(2, 1, 1)
+    else:
+        builder.adjust(2, 1, 1, 1)
     return builder.as_markup()
 
 
@@ -654,10 +667,10 @@ def mailer_result() -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-# Anon offer --------------------------------------------------------------
+# Anon ---------------------------------------------------------------------
 
 # The four languages the offer can speak: internal i18n code plus the label a
-# buyer picks by. Order matches the offer brief (ru, en, japan, china).
+# worker picks by. Order matches the offer brief (ru, en, japan, china).
 ANON_LANG_CHOICES: tuple[tuple[str, str], ...] = (
     ("ru", "🇷🇺 RU · Русский"),
     ("en", "🇬🇧 EN · English"),
@@ -666,36 +679,35 @@ ANON_LANG_CHOICES: tuple[tuple[str, str], ...] = (
 )
 
 
-def anon_offer(is_admin: bool = False, has_access: bool = False) -> InlineKeyboardMarkup:
-    """Accept/decline under the offer plus the settings entry that applies.
-
-    A buyer sees his own settings; an admin sees the global defaults screen.
-    """
+def anon_offer(granted: bool = False, is_admin: bool = False) -> InlineKeyboardMarkup:
+    """The /anon screen: buy screen while locked, offer + language when open."""
     builder = InlineKeyboardBuilder()
-    _add(builder, "✅  Принять", "success", callback_data="anon:accept")
-    _add(builder, "❌  Отклонить", "danger", callback_data="anon:decline")
-    if has_access:
-        _add(builder, "⚙️  Мои настройки", "primary", callback_data="anon:mycfg")
-    if is_admin:
-        _add(builder, "🛠  Настройки Анона", callback_data="anon:cfg")
+    if granted:
+        _add(builder, "🌐  Язык", callback_data="anon:lang")
+        if is_admin:
+            _add(builder, "🛠  Настройки Анона", "primary", callback_data="anon:cfg")
+    else:
+        _add(builder, "🛒  Купить доступ", "primary", callback_data="anon:buy")
     _add(builder, BACK, callback_data="menu:main")
-    builder.adjust(2, 1, 1, 1) if (has_access and is_admin) else builder.adjust(2, 1, 1)
+    builder.adjust(2, 1) if (granted and is_admin) else builder.adjust(1)
     return builder.as_markup()
 
 
-def anon_accepted(has_access: bool = True) -> InlineKeyboardMarkup:
+def anon_buy_back() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    if has_access:
-        _add(builder, "⚙️  Мои настройки", "primary", callback_data="anon:mycfg")
+    _add(builder, "⬅️  Назад", callback_data="anon:open")
     _add(builder, BACK, callback_data="menu:main")
     builder.adjust(1)
     return builder.as_markup()
 
 
-def anon_back() -> InlineKeyboardMarkup:
+def anon_lang_menu(current: str = "") -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    _add(builder, BACK, callback_data="menu:main")
-    builder.adjust(1)
+    for code, label in ANON_LANG_CHOICES:
+        mark = "✅ " if code == current else ""
+        _add(builder, f"{mark}{label}", callback_data=f"anon:lang:{code}")
+    _add(builder, "⬅️  Назад", callback_data="anon:open")
+    builder.adjust(2, 2, 1)
     return builder.as_markup()
 
 
@@ -709,7 +721,7 @@ def anon_cancel() -> InlineKeyboardMarkup:
 def anon_cfg() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     _add(builder, "👛  Кошелёк", callback_data="anon:edit:wallet")
-    _add(builder, "🌐  Язык", callback_data="anon:langs")
+    _add(builder, "🌐  Язык", callback_data="anon:glang")
     _add(builder, "💵  Цена", callback_data="anon:edit:price")
     _add(builder, "📱  Номер", callback_data="anon:edit:number")
     _add(builder, "👁  Открыть оффер", "primary", callback_data="anon:open")
@@ -718,48 +730,11 @@ def anon_cfg() -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def anon_langs(current: str = "") -> InlineKeyboardMarkup:
+def anon_glangs(current: str = "") -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for code, label in ANON_LANG_CHOICES:
         mark = "✅ " if code == current else ""
-        _add(
-            builder,
-            f"{mark}{label}",
-            callback_data=f"anon:lang:{code}",
-        )
+        _add(builder, f"{mark}{label}", callback_data=f"anon:glang:{code}")
     _add(builder, "⬅️  К настройкам", callback_data="anon:cfg")
     builder.adjust(2, 2, 1)
-    return builder.as_markup()
-
-
-def anon_my_cfg() -> InlineKeyboardMarkup:
-    builder = InlineKeyboardBuilder()
-    _add(builder, "👛  Кошелёк", callback_data="anon:myedit:wallet")
-    _add(builder, "🌐  Язык", callback_data="anon:mylangs")
-    _add(builder, "💵  Цена", callback_data="anon:myedit:price")
-    _add(builder, "📱  Номер", callback_data="anon:myedit:number")
-    _add(builder, "👁  Открыть оффер", "primary", callback_data="anon:open")
-    _add(builder, BACK, callback_data="menu:main")
-    builder.adjust(2, 2, 1, 1)
-    return builder.as_markup()
-
-
-def anon_my_langs(current: str = "") -> InlineKeyboardMarkup:
-    builder = InlineKeyboardBuilder()
-    for code, label in ANON_LANG_CHOICES:
-        mark = "✅ " if code == current else ""
-        _add(
-            builder,
-            f"{mark}{label}",
-            callback_data=f"anon:mylang:{code}",
-        )
-    _add(builder, "⬅️  К моим настройкам", callback_data="anon:mycfg")
-    builder.adjust(2, 2, 1)
-    return builder.as_markup()
-
-
-def anon_my_cancel() -> InlineKeyboardMarkup:
-    builder = InlineKeyboardBuilder()
-    _add(builder, "⬅️  К моим настройкам", callback_data="anon:mycfg")
-    builder.adjust(1)
     return builder.as_markup()
