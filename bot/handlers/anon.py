@@ -18,7 +18,6 @@ import logging
 import math
 
 from aiogram import F, Router
-from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
@@ -156,11 +155,6 @@ def _valid_number(value: str) -> bool:
 
 
 # Worker side ---------------------------------------------------------------
-
-
-@router.message(Command("anon"))
-async def anon_command(message: Message, db: Database, is_admin: bool) -> None:
-    await _render_anon(message, db, is_admin, message.from_user.id)
 
 
 @router.callback_query(F.data == "anon:open")

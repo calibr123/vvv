@@ -76,7 +76,6 @@ def main_menu(is_admin: bool = False, pending: int = 0) -> InlineKeyboardMarkup:
     _add(builder, "📁  Мои сборки", callback_data="menu:builds")
     _add(builder, "🧾  Инвойс чеки", callback_data="menu:invoice")
     _add(builder, "👛  Кошельки", callback_data="menu:wallets")
-    _add(builder, "🕶  Анон", callback_data="anon:open")
 
     if is_admin:
         _add(builder, "🎨  Брендинг", callback_data="menu:brand")

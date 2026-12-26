@@ -899,7 +899,7 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     await feed(callback(bot, "merge:pick:deadbeef", panel))
     await feed(text_update(bot, "привет"))
 
-    print("-- анон: /anon, покупка доступа, язык оффера, настройки --")
+    print("-- анон: anon:open, покупка доступа, язык оффера, настройки --")
 
     def last_text() -> str:
         return next(t for t in reversed(bot.texts) if t)
@@ -910,8 +910,8 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
             return []
         return [b.callback_data or "" for row in markup.inline_keyboard for b in row]
 
-    # /anon у воркера без покупки: замок и кнопка «Купить доступ».
-    await feed(text_update(bot, "/anon", user_id=2))
+    # anon:open у воркера без покупки: замок и кнопка «Купить доступ».
+    await feed(callback(bot, "anon:open", stranger_panel, user_id=2))
     locked = last_text()
     assert "Анон" in locked and "$50" in locked, locked
     assert "anon:buy" in last_callbacks(), last_callbacks()
@@ -935,8 +935,8 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     assert await db.anon_granted(2) is True
     assert any("Доступ к Анону открыт" in t for t in bot.texts), bot.texts[-6:]
 
-    # /anon после покупки: оффер с ценой, номером, кошельком (дефолт $50).
-    await feed(text_update(bot, "/anon", user_id=2))
+    # Экран анона после покупки: оффер с ценой, номером, кошельком (дефолт $50).
+    await feed(callback(bot, "anon:open", stranger_panel, user_id=2))
     offer = last_text()
     assert "Анон" in offer and "$50" in offer, offer
     assert "anon:lang" in last_callbacks(), last_callbacks()
@@ -959,7 +959,7 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     assert await db.get_setting("anon_lang") == "en"
 
     # Оффер воркера подхватывает новые значения и язык по умолчанию (en).
-    await feed(text_update(bot, "/anon", user_id=2))
+    await feed(callback(bot, "anon:open", stranger_panel, user_id=2))
     offer = last_text()
     assert "TQwalletAnon" in offer and "$75" in offer and "@anon42" in offer, offer
     assert "anonymous number" in offer, offer
@@ -977,7 +977,7 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     ):
         await feed(callback(bot, f"anon:lang:{code}", stranger_panel, user_id=2))
         assert (await db.anon_row(2))["lang"] == code
-        await feed(text_update(bot, "/anon", user_id=2))
+        await feed(callback(bot, "anon:open", stranger_panel, user_id=2))
         assert needle in last_text(), (code, last_text())
     await feed(callback(bot, "anon:lang:ja", stranger_panel, user_id=2))
 
@@ -992,8 +992,8 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     assert await db.get_setting("anon_price") == "75"
     assert any("меняет только админ" in t for t in bot.texts), bot.texts[-5:]
 
-    # Админ видит оффер и кнопку настроек в /anon.
-    await feed(text_update(bot, "/anon", user_id=1))
+    # Админ видит оффер и кнопку настроек в аноне.
+    await feed(callback(bot, "anon:open", panel, user_id=1))
     assert "anon:cfg" in last_callbacks() and "anon:lang" in last_callbacks(), (
         last_callbacks()
     )
@@ -1002,8 +1002,8 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     await feed(callback(bot, "users:anon:1", panel, user_id=1))
     assert await db.anon_granted(1) is False
 
-    # /anon работает и у неодобренного (для автоматизации чатов): видит покупку.
-    await feed(text_update(bot, "/anon", user_id=3))
+    # Экран анона работает и у неодобренного (для автоматизации чатов): видит покупку.
+    await feed(callback(bot, "anon:open", photo_message(bot, user_id=3), user_id=3))
     locked3 = last_text()
     assert "$75" in locked3 and "anon:buy" in last_callbacks(), (
         locked3,
@@ -1013,7 +1013,7 @@ async def run_flow(bot: FakeBot, dp: Dispatcher, db: Database, settings: Setting
     # Снятие доступа возвращает замок.
     await feed(callback(bot, "users:anon:2", panel, user_id=1))
     assert await db.anon_granted(2) is False
-    await feed(text_update(bot, "/anon", user_id=2))
+    await feed(callback(bot, "anon:open", stranger_panel, user_id=2))
     assert "anon:buy" in last_callbacks(), last_callbacks()
 
     print("-- слишком большой файл в склейке --")

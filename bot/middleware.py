@@ -10,10 +10,9 @@ from bot.config import Settings
 from bot.db import APPROVED, BANNED, PERCENT, Database
 
 # Commands and buttons a user without access is still allowed to touch: without
-# them a stranger cannot even ask to be let in. /anon is open on purpose: an
-# automation drops it into chats, and a stranger must see the buy screen, not
-# the gate. Every anon: handler checks paid access / admin on its own.
-OPEN_COMMANDS = ("/start", "/begin", "/access", "/help", "/menu", "/anon")
+# them a stranger cannot even ask to be let in. Every anon: handler checks
+# paid access / admin on its own.
+OPEN_COMMANDS = ("/start", "/begin", "/access", "/help", "/menu")
 OPEN_CALLBACK_PREFIXES = ("access:", "anon:")
 
 

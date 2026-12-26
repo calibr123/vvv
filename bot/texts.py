@@ -406,7 +406,7 @@ ACCESS_SALE = (
     "\n"
     "<blockquote>"
     "💬 писать · @teausd\n"
-    "💬 писать · @PerooRami"
+    "💬 писать · @vbilads"
     "</blockquote>\n"
     "\n"
 )
@@ -1067,177 +1067,42 @@ REF_BAD_LIMIT = "⚠️ нужно число от 1 до 100"
 # admin settings are global: wallet, default language, price and number.
 # Placeholders are already HTML-escaped by the handler.
 
-ANON_CFG = (
-    "⚙️ <b>Анон · настройки</b>\n"
-    "<i>оффер анонимного номера в Telegram</i>\n"
+PRICE_TEXT = (
+    "🛒 <b>Покупка доступа</b>\n"
+    "<i>доступ к функционалу</i>\n"
     "\n"
     "<blockquote>"
-    "👛 кошелёк · {wallet}\n"
-    "🌐 язык · {lang}\n"
     "💵 цена · <b>${price}</b>\n"
-    "📱 номер · {number}"
-    "</blockquote>\n"
+    "👛 кошелёк · <code>{wallet}</code>\n"
+    "🌐 язык · {lang}</blockquote>\n"
     "\n"
-    "👇 жми на поле — пришлю новое значение"
+    "👇 оплатите доступ"
 )
 
-ANON_CFG_EMPTY = "<i>— не задано —</i>"
-ANON_ADMIN_ONLY = "🛡 настройки Анона меняет только админ"
-
-ANON_ASK_WALLET = (
-    "👛 <b>Кошелёк Анона</b>\n"
+PRICE_PURCHASED = (
+    "✅ <b>Доступ активирован</b>\n"
     "\n"
-    "Пришли адрес кошелька — он попадёт в оффер как адрес оплаты.\n"
-    "\n"
-    "<blockquote>💡 например · <code>TQ…</code> · <code>0x…</code> · <code>bc1…</code>\n"
-    "✖️ «-» — очистить</blockquote>"
-)
-ANON_ASK_PRICE = (
-    "💵 <b>Цена Анона</b>\n"
-    "\n"
-    "Пришли цену числом в долларах — она станет «доступ за $N» и в оффере, и в покупке.\n"
-    "\n"
-    "<blockquote>💡 например · <code>50</code></blockquote>"
-)
-ANON_ASK_NUMBER = (
-    "📱 <b>Номер Анона</b>\n"
-    "\n"
-    "Пришли анонимный номер в Telegram — он покажется в оффере.\n"
-    "\n"
-    "<blockquote>💡 например · <code>+79990000000</code> · <code>@anon</code>\n"
-    "✖️ «-» — очистить</blockquote>"
-)
-ANON_BAD_WALLET = "⚠️ кошелёк не похож на адрес: одна строка без пробелов, до 128 символов"
-ANON_BAD_PRICE = "⚠️ нужна цена числом больше нуля, например <code>50</code>"
-ANON_BAD_NUMBER = "⚠️ нужен номер одной строкой без пробелов, до 64 символов"
-ANON_WALLET_SAVED = "✅ кошелёк сохранён"
-ANON_PRICE_SAVED = "✅ цена сохранена"
-ANON_NUMBER_SAVED = "✅ номер сохранён"
-ANON_LANG_SAVED = "✅ язык оффера сохранён"
-ANON_LANGS = (
-    "🌐 <b>Язык оффера Анона</b>\n"
-    "<i>язык по умолчанию для всех воркеров</i>\n"
-    "\n"
-    "Каким языком бот пишет оффер, если воркер не выбрал свой.\n"
-    "\n"
-    "👇 выбери язык"
+    "После оплаты используйте команду <code>.ть</code> для получения номера."
 )
 
-# Buyer side: a worker who has not paid sees the price and the buy screen,
-# then the contacts. Access itself is toggled by an admin in «Юзеры».
-ANON_LOCKED = (
-    "🕶 <b>Анон — анонимный номер</b>\n"
-    "<i>доступ к функции</i>\n"
-    "\n"
-    "<blockquote>"
-    "💵 доступ · <b>${price}</b>\n"
-    "📱 анонимный номер в Telegram\n"
-    "👛 оплата на кошелёк · после покупки\n"
-    "🌐 язык оффера · ru · en · japan · china"
-    "</blockquote>\n"
-    "\n"
-    "🔒 доступ открывается после покупки за <b>${price}</b>\n"
-    "👇 жми «Купить доступ» — контакты внутри"
-)
-ANON_BUY = (
-    "🛒 <b>Покупка доступа к Анону</b>\n"
-    "<i>доступ стоит ${price}</i>\n"
-    "\n"
-    "<blockquote>"
-    "💬 за покупкой доступа:\n"
-    "{contacts}"
-    "</blockquote>\n"
-    "\n"
-    "После покупки админ откроет тебе <b>/anon</b> — там цена, номер и кошелёк."
-)
-ANON_LOCKED_ALERT = "🔒 язык Анона открывается после покупки доступа"
-ANON_LANG_MENU = (
-    "🌐 <b>Язык оффера Анона</b>\n"
-    "<i>ru · en · japan · china</i>\n"
-    "\n"
-    "Каким языком бот пишет оффер и инструкцию лично тебе.\n"
-    "\n"
-    "👇 выбери язык"
-)
-ANON_MY_LANG_SAVED = "✅ язык сохранён"
-ANON_GRANTED_NOTICE = (
-    "🕶 <b>Доступ к Анону открыт</b>\n"
-    "\n"
-    "Пиши <b>/anon</b> — покажу цену, номер, кошелёк и язык."
-)
-ANON_REVOKED_NOTICE = (
-    "🕶 <b>Доступ к Анону закрыт</b>\n"
-    "\n"
-    "🛡 админ снял доступ."
+SELLERS = (
+    "💬 писать · @teausd\n"
+    "💬 писать · @vbilads"
 )
 
-# ru / en / ja / zh share the same placeholders: number, price, wallet.
-ANON_OFFER: dict[str, str] = {
-    "ru": (
-        "🕶 <b>Анон — анонимный номер</b>\n"
-        "<i>доступ к функции · ${price}</i>\n"
-        "\n"
-        "<blockquote>"
-        "📱 номер · <code>{number}</code>\n"
-        "💵 сумма · <b>${price}</b>\n"
-        "👛 кошелёк · <code>{wallet}</code>"
-        "</blockquote>\n"
-        "\n"
-        "<b>Как получить:</b>\n"
-        "1. Переведи <b>${price}</b> на кошелёк выше.\n"
-        "2. После оплаты номер <code>{number}</code> закрепится за тобой.\n"
-        "\n"
-        "<i>🌐 сменить язык — кнопка «Язык» под оффером.</i>"
-    ),
-    "en": (
-        "🕶 <b>Anon — anonymous number</b>\n"
-        "<i>feature access · ${price}</i>\n"
-        "\n"
-        "<blockquote>"
-        "📱 number · <code>{number}</code>\n"
-        "💵 amount · <b>${price}</b>\n"
-        "👛 wallet · <code>{wallet}</code>"
-        "</blockquote>\n"
-        "\n"
-        "<b>How to get it:</b>\n"
-        "1. Send <b>${price}</b> to the wallet above.\n"
-        "2. Once paid, the number <code>{number}</code> is reserved for you.\n"
-        "\n"
-        "<i>🌐 change language — the “Language” button under the offer.</i>"
-    ),
-    "zh": (
-        "🕶 <b>Anon — 匿名号码</b>\n"
-        "<i>功能权限 · ${price}</i>\n"
-        "\n"
-        "<blockquote>"
-        "📱 号码 · <code>{number}</code>\n"
-        "💵 金额 · <b>${price}</b>\n"
-        "👛 钱包 · <code>{wallet}</code>"
-        "</blockquote>\n"
-        "\n"
-        "<b>获取方式：</b>\n"
-        "1. 向上述钱包转账 <b>${price}</b>。\n"
-        "2. 付款后，号码 <code>{number}</code> 将为你保留。\n"
-        "\n"
-        "<i>🌐 更改语言——点击报价下方的「语言」按钮。</i>"
-    ),
-    "ja": (
-        "🕶 <b>Anon — 匿名番号</b>\n"
-        "<i>機能アクセス · ${price}</i>\n"
-        "\n"
-        "<blockquote>"
-        "📱 番号 · <code>{number}</code>\n"
-        "💵 金額 · <b>${price}</b>\n"
-        "👛 ウォレット · <code>{wallet}</code>"
-        "</blockquote>\n"
-        "\n"
-        "<b>受け取り手順：</b>\n"
-        "1. 上記のウォレットに <b>${price}</b> を送金します。\n"
-        "2. 支払い後、番号 <code>{number}</code> があなた用に確保されます。\n"
-        "\n"
-        "<i>🌐 言語の変更——オファー下の「言語」ボタンから。</i>"
-    ),
-}
+COMMAND_T = (
+    "🔢 <b>Команда .ть</b>\n"
+    "\n"
+    "Формат: .ть <номер+888> <цена в ПКФИВЭ> <кошелёк> <язык>\n"
+    "\n"
+    "Пример: .ть +8881234567 50 0xABC... ru\n"
+    "\n"
+    "Где:\n"
+    "• <номер+888> — номер с кодом +888\n"
+    "• <цена в ПКФИВЭ> — сумма для перевода\n"
+    "• <кошелёк> — адрес кошелька для перевода NFT номера\n"
+    "• <язык> — ru, en, zh, ja"
+)
 
 # Shared -----------------------------------------------------------------
 
